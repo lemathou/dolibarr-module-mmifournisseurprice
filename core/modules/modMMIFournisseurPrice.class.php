@@ -290,69 +290,6 @@ class modMMIFournisseurPrice extends DolibarrModules
 		$this->menu = array();
 		$r = 0;
 		// Add here entries to declare new menus
-		/* BEGIN MODULEBUILDER TOPMENU
-		$this->menu[$r++] = array(
-			'fk_menu'=>'', // '' if this is a top menu. For left menu, use 'fk_mainmenu=xxx' or 'fk_mainmenu=xxx,fk_leftmenu=yyy' where xxx is mainmenucode and yyy is a leftmenucode
-			'type'=>'top', // This is a Top menu entry
-			'titre'=>'ModuleMMIFournisseurPriceName',
-			'prefix' => img_picto('', $this->picto, 'class="paddingright pictofixedwidth valignmiddle"'),
-			'mainmenu'=>'mmifournisseurprice',
-			'leftmenu'=>'',
-			'url'=>'/mmifournisseurprice/mmifournisseurpriceindex.php',
-			'langs'=>'mmifournisseurprice@mmifournisseurprice', // Lang file to use (without .lang) by module. File must be in langs/code_CODE/ directory.
-			'position'=>1000 + $r,
-			'enabled'=>'$conf->mmifournisseurprice->enabled', // Define condition to show or hide menu entry. Use '$conf->mmifournisseurprice->enabled' if entry must be visible if module is enabled.
-			'perms'=>'1', // Use 'perms'=>'$user->rights->mmifournisseurprice->myobject->read' if you want your menu with a permission rules
-			'target'=>'',
-			'user'=>2, // 0=Menu for internal users, 1=external users, 2=both
-		);
-		*/
-		/* END MODULEBUILDER TOPMENU */
-		/* BEGIN MODULEBUILDER LEFTMENU MYOBJECT
-		$this->menu[$r++]=array(
-			'fk_menu'=>'fk_mainmenu=mmifournisseurprice',      // '' if this is a top menu. For left menu, use 'fk_mainmenu=xxx' or 'fk_mainmenu=xxx,fk_leftmenu=yyy' where xxx is mainmenucode and yyy is a leftmenucode
-			'type'=>'left',                          // This is a Top menu entry
-			'titre'=>'MyObject',
-			'prefix' => img_picto('', $this->picto, 'class="paddingright pictofixedwidth valignmiddle"'),
-			'mainmenu'=>'mmifournisseurprice',
-			'leftmenu'=>'myobject',
-			'url'=>'/mmifournisseurprice/mmifournisseurpriceindex.php',
-			'langs'=>'mmifournisseurprice@mmifournisseurprice',	        // Lang file to use (without .lang) by module. File must be in langs/code_CODE/ directory.
-			'position'=>1000+$r,
-			'enabled'=>'$conf->mmifournisseurprice->enabled',  // Define condition to show or hide menu entry. Use '$conf->mmifournisseurprice->enabled' if entry must be visible if module is enabled.
-			'perms'=>'$user->rights->mmifournisseurprice->myobject->read',			                // Use 'perms'=>'$user->rights->mmifournisseurprice->level1->level2' if you want your menu with a permission rules
-			'target'=>'',
-			'user'=>2,				                // 0=Menu for internal users, 1=external users, 2=both
-		);
-		$this->menu[$r++]=array(
-			'fk_menu'=>'fk_mainmenu=mmifournisseurprice,fk_leftmenu=myobject',	    // '' if this is a top menu. For left menu, use 'fk_mainmenu=xxx' or 'fk_mainmenu=xxx,fk_leftmenu=yyy' where xxx is mainmenucode and yyy is a leftmenucode
-			'type'=>'left',			                // This is a Left menu entry
-			'titre'=>'List_MyObject',
-			'mainmenu'=>'mmifournisseurprice',
-			'leftmenu'=>'mmifournisseurprice_myobject_list',
-			'url'=>'/mmifournisseurprice/myobject_list.php',
-			'langs'=>'mmifournisseurprice@mmifournisseurprice',	        // Lang file to use (without .lang) by module. File must be in langs/code_CODE/ directory.
-			'position'=>1000+$r,
-			'enabled'=>'$conf->mmifournisseurprice->enabled',  // Define condition to show or hide menu entry. Use '$conf->mmifournisseurprice->enabled' if entry must be visible if module is enabled. Use '$leftmenu==\'system\'' to show if leftmenu system is selected.
-			'perms'=>'$user->rights->mmifournisseurprice->myobject->read',			                // Use 'perms'=>'$user->rights->mmifournisseurprice->level1->level2' if you want your menu with a permission rules
-			'target'=>'',
-			'user'=>2,				                // 0=Menu for internal users, 1=external users, 2=both
-		);
-		$this->menu[$r++]=array(
-			'fk_menu'=>'fk_mainmenu=mmifournisseurprice,fk_leftmenu=myobject',	    // '' if this is a top menu. For left menu, use 'fk_mainmenu=xxx' or 'fk_mainmenu=xxx,fk_leftmenu=yyy' where xxx is mainmenucode and yyy is a leftmenucode
-			'type'=>'left',			                // This is a Left menu entry
-			'titre'=>'New_MyObject',
-			'mainmenu'=>'mmifournisseurprice',
-			'leftmenu'=>'mmifournisseurprice_myobject_new',
-			'url'=>'/mmifournisseurprice/myobject_card.php?action=create',
-			'langs'=>'mmifournisseurprice@mmifournisseurprice',	        // Lang file to use (without .lang) by module. File must be in langs/code_CODE/ directory.
-			'position'=>1000+$r,
-			'enabled'=>'$conf->mmifournisseurprice->enabled',  // Define condition to show or hide menu entry. Use '$conf->mmifournisseurprice->enabled' if entry must be visible if module is enabled. Use '$leftmenu==\'system\'' to show if leftmenu system is selected.
-			'perms'=>'$user->rights->mmifournisseurprice->myobject->write',			                // Use 'perms'=>'$user->rights->mmifournisseurprice->level1->level2' if you want your menu with a permission rules
-			'target'=>'',
-			'user'=>2,				                // 0=Menu for internal users, 1=external users, 2=both
-		);
-		END MODULEBUILDER LEFTMENU MYOBJECT */
 		// Exports profiles provided by this module
 		$r = 1;
 		/* BEGIN MODULEBUILDER EXPORT MYOBJECT */
