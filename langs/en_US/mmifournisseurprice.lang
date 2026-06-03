@@ -40,14 +40,3 @@ MMIFOURNISSEURPRICE_MYPARAM2Tooltip=My param 2 tooltip
 About = About
 MMIFournisseurPriceAbout = About MMIFournisseurPrice
 MMIFournisseurPriceAboutPage = MMIFournisseurPrice about page
-
-#
-# Sample page
-#
-MyPageName = My page name
-
-#
-# Sample widget
-#
-MyWidget = My widget
-MyWidgetDescription = My widget description

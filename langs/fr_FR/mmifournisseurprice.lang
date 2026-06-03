@@ -29,7 +29,7 @@ MMIFournisseurPriceSetup = MMIFournisseurPrice setup
 MMIFournisseurPriceSetupPage = MMIFournisseurPrice setup page
 MMIFOURNISSEURPRICE_AUTOCALCULATE_INFO = Gestion automatique de prix de revient
 MMIFOURNISSEURPRICE_AUTOCALCULATE = Calcul automatique de prix de revient (lorsqu'on modifie le prix du fournisseur)
-MMIFOURNISSEURPRICE_AUTOCALCULATE_ORDERS = Calcul automatique des frais d'acheminement fournisseur basé sur l'historique de commande, utilisé dans le calcul dans le calcul du prix de reviens lorsqu'un prix manuel n'est pas renseigné
+MMIFOURNISSEURPRICE_AUTOCALCULATE_ORDERS = Calcul automatique des frais d'acheminement fournisseur basé sur l'historique de commande, utilisé dans le calcul du prix de revient lorsqu'un prix manuel n'est pas renseigné
 MMIFOURNISSEURPRICE_FK_PRODUCT_SHIPPING = Produit servant au Transport
 MMIFOURNISSEURPRICE_FK_PRODUCT_SHIPPINGTooltip = Produit/Service utilisé pour le transport qui sera recherché dans les commandes fournisseur
 MMIFOURNISSEURPRICE_DELAI = Délai maxi commandes fournisseur
@@ -57,17 +57,6 @@ MMIFournPriceCronUpdateCostPricePropal=Mise à jour des prix de reviens sur les 
 MMIFournPriceCronCostPricePropalStartJob=Démarrage du processus de mise à jour des prix de reviens
 MMIFournPriceCronCostPricePropalEndJob=Fin du processus de mise à jour des prix de reviens
 MMIFournPriceCronCostPriceUpdate=%d lignes mise à jour
-
-#
-# Sample page
-#
-MyPageName = My page name
-
-#
-# Sample widget
-#
-MyWidget = My widget
-MyWidgetDescription = My widget description
 
 #
 # Extrafields
