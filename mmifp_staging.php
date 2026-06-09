@@ -26,8 +26,10 @@ require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
 
 $langs->loadLangs(array('main', 'companies', 'products'));
 
-// Securite : acces reserve a la lecture fournisseur
-$result = restrictedArea($user, 'fournisseur');
+// Securite : droit dedie d'acces a l'ingestion
+if (!$user->hasRight('mmifournisseurprice', 'ingest', 'read')) {
+	accessforbidden();
+}
 
 $form = new Form($db);
 
@@ -223,8 +225,9 @@ while ($i < min($num, $limit)) {
 
 	$statuslabel = isset($statuses[$obj->match_status]) ? $statuses[$obj->match_status] : $obj->match_status;
 
+	$cardurl = dol_buildpath('/custom/mmifournisseurprice/mmifp_staging_card.php', 1).'?id='.((int) $obj->rowid);
 	print '<tr class="oddeven">';
-	print '<td>'.dol_escape_htmltag($obj->ref_fourn).'</td>';
+	print '<td><a href="'.$cardurl.'">'.dol_escape_htmltag($obj->ref_fourn ? $obj->ref_fourn : ('#'.$obj->rowid)).'</a></td>';
 	print '<td>'.dol_escape_htmltag($obj->ean).'</td>';
 	print '<td class="tdoverflowmax300" title="'.dol_escape_htmltag($obj->label_raw).'">'.dol_escape_htmltag($obj->label_raw).'</td>';
 	print '<td class="right">'.(is_null($obj->price_catalog_ht) ? '' : price($obj->price_catalog_ht)).'</td>';

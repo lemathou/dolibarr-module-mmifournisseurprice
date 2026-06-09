@@ -265,6 +265,19 @@ class modMMIFournisseurPrice extends DolibarrModules
 		// Permissions provided by this module
 		$this->rights = array();
 		$r = 0;
+
+		// Pipeline d'ingestion tarifs fournisseurs (RM1800)
+		$this->rights[$r][0] = $this->numero.sprintf("%02d", $r + 1); // 43780801
+		$this->rights[$r][1] = "Consulter l'ingestion des tarifs fournisseurs (staging, matching)";
+		$this->rights[$r][4] = 'ingest';
+		$this->rights[$r][5] = 'read';
+		$r++;
+		$this->rights[$r][0] = $this->numero.sprintf("%02d", $r + 1); // 43780802
+		$this->rights[$r][1] = "Gerer l'ingestion (matching, creation produit, projection tarif)";
+		$this->rights[$r][4] = 'ingest';
+		$this->rights[$r][5] = 'write';
+		$r++;
+
 		// Add here entries to declare new permissions
 		/* BEGIN MODULEBUILDER PERMISSIONS */
 		/*
@@ -301,7 +314,7 @@ class modMMIFournisseurPrice extends DolibarrModules
 			'langs'    => 'mmifournisseurprice@mmifournisseurprice',
 			'position' => 1000 + $r,
 			'enabled'  => '$conf->mmifournisseurprice->enabled',
-			'perms'    => '$user->rights->fournisseur->lire',
+			'perms'    => '$user->rights->mmifournisseurprice->ingest->read',
 			'target'   => '',
 			'user'     => 2,
 		);
