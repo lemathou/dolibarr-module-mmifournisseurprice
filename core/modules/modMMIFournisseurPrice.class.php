@@ -289,6 +289,23 @@ class modMMIFournisseurPrice extends DolibarrModules
 		// Main menu entries to add
 		$this->menu = array();
 		$r = 0;
+
+		// Pipeline d'ingestion tarifs fournisseurs (RM1800) : entree sous Produit
+		$this->menu[$r++] = array(
+			'fk_menu'  => 'fk_mainmenu=products',
+			'type'     => 'left',
+			'titre'    => 'Tarifs Fournisseur',
+			'mainmenu' => 'products',
+			'leftmenu' => 'mmifp_supplier_tariffs',
+			'url'      => '/custom/mmifournisseurprice/mmifp_staging.php',
+			'langs'    => 'mmifournisseurprice@mmifournisseurprice',
+			'position' => 1000 + $r,
+			'enabled'  => '$conf->mmifournisseurprice->enabled',
+			'perms'    => '$user->rights->fournisseur->lire',
+			'target'   => '',
+			'user'     => 2,
+		);
+
 		// Add here entries to declare new menus
 		/* BEGIN MODULEBUILDER TOPMENU
 		$this->menu[$r++] = array(
