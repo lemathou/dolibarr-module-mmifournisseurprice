@@ -198,7 +198,13 @@ if (is_null($item->price_net_ht)) {
 	$src = ($item->price_net_source == 'NEGOTIATED') ? 'prix négocié article' : (($item->price_net_source == 'GRID') ? 'remise famille '.round($item->discount_pct).' %' : '');
 	$netcell = '<strong>'.price($item->price_net_ht).'</strong>'.($src ? ' <span class="opacitymedium small">('.$src.')</span>' : '');
 }
-print '<tr><td>Prix net HT (prix d\'achat)</td><td>'.$netcell.'</td></tr>';
+print '<tr><td>Prix net HT (janvier)</td><td>'.$netcell.'</td></tr>';
+// Net apres hausse (cout d'achat reel actuel si la hausse est en vigueur)
+if (!is_null($item->hike_pct)) {
+	$hiketxt = '+'.rtrim(rtrim(number_format((float) $item->hike_pct, 2, ',', ''), '0'), ',').' % — '.dol_escape_htmltag($item->hike_reference);
+	$posttxt = is_null($item->price_net_ht_post_hike) ? '<span class="opacitymedium">—</span>' : '<strong>'.price($item->price_net_ht_post_hike).'</strong>';
+	print '<tr><td>Prix net HT après hausse</td><td>'.$posttxt.' <span class="opacitymedium small">('.$hiketxt.')</span></td></tr>';
+}
 // Libelle famille/gamme depuis la taxonomie
 $famlabel = dol_escape_htmltag($item->discount_category);
 if (!empty($item->discount_category)) {
@@ -239,7 +245,14 @@ if (!$canwrite) {
 	exit;
 }
 
-$defaultbuy = is_null($item->price_net_ht) ? $item->price_catalog_ht : $item->price_net_ht;
+// Cout d'achat prerempli : net apres hausse (cout reel actuel) > net janvier > catalogue
+if (!is_null($item->price_net_ht_post_hike)) {
+	$defaultbuy = $item->price_net_ht_post_hike;
+} elseif (!is_null($item->price_net_ht)) {
+	$defaultbuy = $item->price_net_ht;
+} else {
+	$defaultbuy = $item->price_catalog_ht;
+}
 
 print '<div class="fichecenter"><div class="fichehalfleft">';
 
@@ -250,7 +263,8 @@ if (empty($item->fk_product)) {
 	print '<input type="hidden" name="token" value="'.newToken().'"><input type="hidden" name="action" value="do_create">';
 	print '<tr><td class="titlefield">Référence</td><td><input type="text" name="ref" value="'.dol_escape_htmltag($item->ref_fourn).'" class="minwidth200"></td></tr>';
 	print '<tr><td>Libellé</td><td><input type="text" name="label" value="'.dol_escape_htmltag($item->label_raw).'" class="minwidth300"></td></tr>';
-	print '<tr><td>Prix d\'achat HT</td><td><input type="text" name="buyprice" value="'.dol_escape_htmltag($defaultbuy).'" class="width75"> <span class="opacitymedium">(catalogue ; appliquer la remise quand la grille sera là)</span></td></tr>';
+	$buyhint = !is_null($item->price_net_ht_post_hike) ? 'net après hausse (coût réel actuel)' : (!is_null($item->price_net_ht) ? 'net négocié' : 'catalogue (famille sans remise)');
+	print '<tr><td>Prix d\'achat HT</td><td><input type="text" name="buyprice" value="'.dol_escape_htmltag($defaultbuy).'" class="width75"> <span class="opacitymedium">('.$buyhint.')</span></td></tr>';
 	print '<tr><td>TVA %</td><td><input type="text" name="tva_tx" value="20" class="width50"></td></tr>';
 	print '<tr><td colspan="2" class="center"><input type="submit" class="button" value="Créer le produit + tarif"></td></tr>';
 	print '</form></table></div><br>';

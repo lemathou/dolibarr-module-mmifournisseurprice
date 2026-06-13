@@ -56,9 +56,18 @@ print "Batch #".$batch_id." (fk_soc=".$fk_soc."), millesime ".$validYear."\n";
 
 if ($doReset) {
 	$db->query("UPDATE ".$P."mmifp_crawl_staging
-		SET price_net_ht = NULL, price_net_source = NULL, discount_pct = NULL
+		SET price_net_ht = NULL, price_net_source = NULL, discount_pct = NULL,
+			hike_pct = NULL, hike_reference = NULL, price_net_ht_post_hike = NULL
 		WHERE batch_id = ".$batch_id);
 	print "Reset des prix nets effectue.\n";
+}
+
+// Date d'effet de hausse active : la plus recente <= aujourd'hui pour ce fournisseur
+$hikeDate = null;
+$resh = $db->query("SELECT MAX(effective_date) d FROM ".$P."mmifp_supplier_hike
+	WHERE fk_soc = ".$fk_soc." AND effective_date <= '".$db->idate(dol_now())."'");
+if ($resh && ($oh = $db->fetch_object($resh)) && $oh->d) {
+	$hikeDate = $oh->d;
 }
 
 $db->begin();
@@ -96,14 +105,63 @@ if (!$db->query($sqlGrid)) {
 	exit(1);
 }
 
+// 3) Hausse tarifaire : taux le plus specifique (FAMILLE > GAMME > DEFAUT).
+//    price_net_ht_post_hike = price_net_ht x (1 + hike_pct/100).
+if ($hikeDate !== null) {
+	print "Hausse active au ".$hikeDate." : application FAMILLE > GAMME > DEFAUT.\n";
+	$hd = "'".$db->escape($hikeDate)."'";
+
+	// 3a) FAMILLE
+	$sqlHF = "UPDATE ".$P."mmifp_crawl_staging s
+		JOIN ".$P."mmifp_supplier_hike h
+			ON h.fk_soc = s.fk_soc AND h.effective_date = ".$hd."
+			AND h.scope_type = 'FAMILLE' AND h.scope_value = s.discount_category
+		SET s.hike_pct = h.hike_pct, s.hike_reference = h.label,
+			s.price_net_ht_post_hike = CASE WHEN s.price_net_ht IS NOT NULL
+				THEN ROUND(s.price_net_ht * (1 + h.hike_pct / 100), 5) ELSE NULL END
+		WHERE s.batch_id = ".$batch_id." AND s.hike_reference IS NULL";
+
+	// 3b) GAMME (via la taxonomie famille)
+	$sqlHG = "UPDATE ".$P."mmifp_crawl_staging s
+		JOIN ".$P."mmifp_supplier_famille f
+			ON f.fk_soc = s.fk_soc AND f.valid_year = ".$validYear." AND f.code_famille = s.discount_category
+		JOIN ".$P."mmifp_supplier_hike h
+			ON h.fk_soc = s.fk_soc AND h.effective_date = ".$hd."
+			AND h.scope_type = 'GAMME' AND h.scope_value = f.gamme_code
+		SET s.hike_pct = h.hike_pct, s.hike_reference = h.label,
+			s.price_net_ht_post_hike = CASE WHEN s.price_net_ht IS NOT NULL
+				THEN ROUND(s.price_net_ht * (1 + h.hike_pct / 100), 5) ELSE NULL END
+		WHERE s.batch_id = ".$batch_id." AND s.hike_reference IS NULL";
+
+	// 3c) DEFAULT
+	$sqlHD = "UPDATE ".$P."mmifp_crawl_staging s
+		JOIN ".$P."mmifp_supplier_hike h
+			ON h.fk_soc = s.fk_soc AND h.effective_date = ".$hd." AND h.scope_type = 'DEFAULT'
+		SET s.hike_pct = h.hike_pct, s.hike_reference = h.label,
+			s.price_net_ht_post_hike = CASE WHEN s.price_net_ht IS NOT NULL
+				THEN ROUND(s.price_net_ht * (1 + h.hike_pct / 100), 5) ELSE NULL END
+		WHERE s.batch_id = ".$batch_id." AND s.hike_reference IS NULL";
+
+	foreach (array('FAMILLE' => $sqlHF, 'GAMME' => $sqlHG, 'DEFAULT' => $sqlHD) as $lvl => $q) {
+		if (!$db->query($q)) {
+			print "Echec hausse ".$lvl." : ".$db->lasterror()."\n";
+			$db->rollback();
+			exit(1);
+		}
+	}
+} else {
+	print "Aucune hausse active pour ce fournisseur (table vide ou date future).\n";
+}
+
 $db->commit();
 
-// 3) Bilan
+// 4) Bilan prix net de base
 $bilan = array();
 $ressum = $db->query("SELECT COALESCE(price_net_source, 'AUCUN') src, COUNT(*) n
 	FROM ".$P."mmifp_crawl_staging WHERE batch_id = ".$batch_id."
 	GROUP BY COALESCE(price_net_source, 'AUCUN')");
 print "----------------------------------------\n";
+print "Prix net de base :\n";
 $total = 0;
 while ($o = $db->fetch_object($ressum)) {
 	$bilan[$o->src] = (int) $o->n;
@@ -113,6 +171,17 @@ foreach (array('NEGOTIATED', 'GRID', 'AUCUN') as $k) {
 	printf("  %-10s : %d\n", $k, isset($bilan[$k]) ? $bilan[$k] : 0);
 }
 print "  TOTAL      : ".$total."\n";
+
+// Bilan hausse appliquee (par taux)
+$reshb = $db->query("SELECT hike_pct, hike_reference, COUNT(*) n
+	FROM ".$P."mmifp_crawl_staging WHERE batch_id = ".$batch_id." AND hike_reference IS NOT NULL
+	GROUP BY hike_pct, hike_reference ORDER BY n DESC");
+if ($reshb && $db->num_rows($reshb)) {
+	print "Hausse appliquee :\n";
+	while ($o = $db->fetch_object($reshb)) {
+		printf("  +%-5s%% : %-45s %d lignes\n", rtrim(rtrim((string) $o->hike_pct, '0'), '.'), $o->hike_reference, (int) $o->n);
+	}
+}
 
 // Familles sans prix net (a arbitrer)
 $resmiss = $db->query("SELECT s.discount_category cf, COUNT(*) n
