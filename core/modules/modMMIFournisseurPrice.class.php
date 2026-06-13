@@ -319,6 +319,38 @@ class modMMIFournisseurPrice extends DolibarrModules
 			'user'     => 2,
 		);
 
+		// Sous-entree : administration des familles & remises
+		$this->menu[$r++] = array(
+			'fk_menu'  => 'fk_mainmenu=products,fk_leftmenu=mmifp_supplier_tariffs',
+			'type'     => 'left',
+			'titre'    => 'Familles &amp; remises',
+			'mainmenu' => 'products',
+			'leftmenu' => 'mmifp_familles',
+			'url'      => '/custom/mmifournisseurprice/mmifp_famille_admin.php',
+			'langs'    => 'mmifournisseurprice@mmifournisseurprice',
+			'position' => 1000 + $r,
+			'enabled'  => '$conf->mmifournisseurprice->enabled',
+			'perms'    => '$user->rights->mmifournisseurprice->ingest->read',
+			'target'   => '',
+			'user'     => 2,
+		);
+
+		// Sous-entree : administration des hausses tarifaires
+		$this->menu[$r++] = array(
+			'fk_menu'  => 'fk_mainmenu=products,fk_leftmenu=mmifp_supplier_tariffs',
+			'type'     => 'left',
+			'titre'    => 'Hausses tarifaires',
+			'mainmenu' => 'products',
+			'leftmenu' => 'mmifp_hausses',
+			'url'      => '/custom/mmifournisseurprice/mmifp_hike_admin.php',
+			'langs'    => 'mmifournisseurprice@mmifournisseurprice',
+			'position' => 1000 + $r,
+			'enabled'  => '$conf->mmifournisseurprice->enabled',
+			'perms'    => '$user->rights->mmifournisseurprice->ingest->read',
+			'target'   => '',
+			'user'     => 2,
+		);
+
 		// Add here entries to declare new menus
 		/* BEGIN MODULEBUILDER TOPMENU
 		$this->menu[$r++] = array(

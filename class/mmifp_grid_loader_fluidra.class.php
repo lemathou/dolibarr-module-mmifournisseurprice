@@ -158,6 +158,10 @@ class MMIFPGridLoaderFluidra
 			if ($cf === '') {
 				continue;
 			}
+			// Ignore les lignes de synthese / parasites (codes non alphanumeriques, ex. "'99'")
+			if (!preg_match('/^[A-Z0-9]+$/i', $cf)) {
+				continue;
+			}
 			$refArticle = $this->cell($ws, 'ref_article', $r);
 			$remise1 = $this->num($this->cell($ws, 'remise1', $r));
 			$remise2 = $this->num($this->cell($ws, 'remise2', $r));
