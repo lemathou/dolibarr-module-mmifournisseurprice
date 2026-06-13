@@ -120,7 +120,8 @@ if ($ressum) {
 
 // Requete principale
 $sql = "SELECT s.rowid, s.batch_id, s.fk_soc, s.ref_fourn, s.ean, s.label_raw,
-	s.price_catalog_ht, s.discount_category, s.weight_net_kg, s.volume_m3,
+	s.price_catalog_ht, s.price_net_ht, s.price_net_source, s.discount_pct,
+	s.discount_category, s.weight_net_kg, s.volume_m3,
 	s.match_status, s.match_score, s.datec, soc.nom as socname
 	FROM ".MAIN_DB_PREFIX."mmifp_crawl_staging as s
 	LEFT JOIN ".MAIN_DB_PREFIX."societe as soc ON soc.rowid = s.fk_soc".$sqlwhere;
@@ -192,6 +193,7 @@ print '<td><input type="text" class="flat maxwidth75" name="search_ref" value="'
 print '<td><input type="text" class="flat maxwidth100" name="search_ean" value="'.dol_escape_htmltag($search_ean).'" placeholder="EAN"></td>';
 print '<td><input type="text" class="flat maxwidth150" name="search_label" value="'.dol_escape_htmltag($search_label).'" placeholder="Libellé"></td>';
 print '<td class="right"></td>';
+print '<td class="right"></td>';
 print '<td></td>';
 print '<td class="right"></td>';
 print '<td>'.$form->selectarray('search_batch', $batchoptions, $search_batch, 1, 0, 0, '', 0, 0, 0, '', 'maxwidth200').'</td>';
@@ -208,6 +210,7 @@ print_liste_field_titre('Réf. fournisseur', $_SERVER["PHP_SELF"], 's.ref_fourn'
 print_liste_field_titre('EAN', $_SERVER["PHP_SELF"], 's.ean', '', $param, '', $sortfield, $sortorder);
 print_liste_field_titre('Libellé', $_SERVER["PHP_SELF"], 's.label_raw', '', $param, '', $sortfield, $sortorder);
 print_liste_field_titre('Prix cat. HT', $_SERVER["PHP_SELF"], 's.price_catalog_ht', '', $param, 'class="right"', $sortfield, $sortorder);
+print_liste_field_titre('Prix net HT', $_SERVER["PHP_SELF"], 's.price_net_ht', '', $param, 'class="right"', $sortfield, $sortorder);
 print_liste_field_titre('Cat. remise', $_SERVER["PHP_SELF"], 's.discount_category', '', $param, '', $sortfield, $sortorder);
 print_liste_field_titre('Poids (kg)', $_SERVER["PHP_SELF"], 's.weight_net_kg', '', $param, 'class="right"', $sortfield, $sortorder);
 print_liste_field_titre('Fournisseur / batch', $_SERVER["PHP_SELF"], 'soc.nom', '', $param, '', $sortfield, $sortorder);
@@ -231,6 +234,12 @@ while ($i < min($num, $limit)) {
 	print '<td>'.dol_escape_htmltag($obj->ean).'</td>';
 	print '<td class="tdoverflowmax300" title="'.dol_escape_htmltag($obj->label_raw).'">'.dol_escape_htmltag($obj->label_raw).'</td>';
 	print '<td class="right">'.(is_null($obj->price_catalog_ht) ? '' : price($obj->price_catalog_ht)).'</td>';
+	if (is_null($obj->price_net_ht)) {
+		print '<td class="right opacitymedium" title="famille sans remise négociée">—</td>';
+	} else {
+		$srcbadge = ($obj->price_net_source == 'NEGOTIATED') ? 'négocié' : (($obj->price_net_source == 'GRID') ? 'remise '.round($obj->discount_pct).'%' : '');
+		print '<td class="right" title="'.dol_escape_htmltag($srcbadge).'">'.price($obj->price_net_ht).' <span class="opacitymedium small">'.dol_escape_htmltag($srcbadge).'</span></td>';
+	}
 	print '<td>'.dol_escape_htmltag($obj->discount_category).'</td>';
 	print '<td class="right">'.(is_null($obj->weight_net_kg) ? '' : price($obj->weight_net_kg, 0, '', 0, 0, 3)).'</td>';
 	print '<td>'.dol_escape_htmltag($obj->socname).' <span class="opacitymedium">#'.((int) $obj->batch_id).'</span></td>';
