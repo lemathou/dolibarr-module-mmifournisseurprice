@@ -195,14 +195,21 @@ if (!is_null($item->hike_pct)) {
 	$posttxt = is_null($item->price_net_ht_post_hike) ? '<span class="opacitymedium">—</span>' : '<strong>'.price($item->price_net_ht_post_hike).'</strong>';
 	print '<tr><td>Prix net HT après hausse</td><td>'.$posttxt.' <span class="opacitymedium small">('.$hiketxt.')</span></td></tr>';
 }
-// Libelle famille/gamme depuis la taxonomie
-$famlabel = dol_escape_htmltag($item->discount_category);
+// Libelle famille/gamme depuis la taxonomie + lien d'edition
 if (!empty($item->discount_category)) {
+	$famyear = !empty($item->pricing_valid_year) ? (int) $item->pricing_valid_year : 0;
+	$famurl = dol_buildpath('/custom/mmifournisseurprice/mmifp_famille_admin.php', 1)
+		.'?socid='.((int) $item->fk_soc).($famyear ? '&year='.$famyear : '')
+		.'&search_code='.urlencode($item->discount_category);
+	$famlabel = '<a href="'.$famurl.'" title="Modifier la remise / la gamme de cette famille">'.dol_escape_htmltag($item->discount_category).'</a>';
 	$rf = $db->query("SELECT label_famille, gamme_label FROM ".MAIN_DB_PREFIX."mmifp_supplier_famille
 		WHERE fk_soc=".((int) $item->fk_soc)." AND code_famille='".$db->escape($item->discount_category)."' ORDER BY valid_year DESC LIMIT 1");
 	if ($rf && ($of = $db->fetch_object($rf))) {
 		$famlabel .= ' <span class="opacitymedium small">'.dol_escape_htmltag(trim($of->gamme_label.' / '.$of->label_famille, ' /')).'</span>';
 	}
+	$famlabel .= ' <a href="'.$famurl.'" class="paddingleft" title="Modifier">'.img_picto('Modifier la famille', 'edit').'</a>';
+} else {
+	$famlabel = '<span class="opacitymedium">—</span>';
 }
 print '<tr><td>Famille / gamme</td><td>'.$famlabel.'</td></tr>';
 print '<tr><td>Poids net / volume</td><td>'.($item->weight_net_kg ?: '—').' kg / '.($item->volume_m3 ?: '—').' m³</td></tr>';

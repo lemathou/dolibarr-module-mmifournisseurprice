@@ -40,6 +40,7 @@ $P = MAIN_DB_PREFIX;
 $socid = GETPOST('socid', 'int');
 $year  = GETPOST('year', 'int');
 $onlymissing = GETPOST('onlymissing', 'int');
+$search_code = GETPOST('search_code', 'alpha');
 $batchid = GETPOST('batchid', 'int');
 
 // Listes de selection (fournisseurs / annees presents)
@@ -107,6 +108,9 @@ if ($action == 'recalc' && $canwrite && $batchid > 0) {
 
 // --- Chargement des familles ---
 $wheremiss = $onlymissing ? " AND f.remise IS NULL" : "";
+if ($search_code) {
+	$wheremiss .= " AND f.code_famille = '".$db->escape($search_code)."'";
+}
 $sql = "SELECT f.rowid, f.code_famille, f.label_famille, f.gamme_code, f.gamme_label, f.remise, f.note,
 	(SELECT COUNT(*) FROM ".$P."mmifp_crawl_staging s WHERE s.fk_soc = f.fk_soc AND s.discount_category = f.code_famille) nb_lignes
 	FROM ".$P."mmifp_supplier_famille f
@@ -133,10 +137,15 @@ print 'Fournisseur '.$form->selectarray('socid', $socoptions, $socid, 0, 0, 0, '
 print ' &nbsp; Millésime '.$form->selectarray('year', $yearoptions, $year, 0);
 print ' &nbsp; <label><input type="checkbox" name="onlymissing" value="1"'.($onlymissing ? ' checked' : '').'> sans remise uniquement</label>';
 print ' &nbsp; <button type="submit" class="button button-search">Afficher</button>';
+if ($search_code) {
+	print ' &nbsp; <span class="opacitymedium">filtré sur <strong>'.dol_escape_htmltag($search_code).'</strong></span>';
+	print ' &nbsp; <a href="'.$_SERVER['PHP_SELF'].'?socid='.((int) $socid).'&year='.((int) $year).'">← Toutes les familles</a>';
+}
 print '</form><br>';
 
 // Tableau editable
-print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'?socid='.((int) $socid).'&year='.((int) $year).'">';
+$ctxurl = '?socid='.((int) $socid).'&year='.((int) $year).($search_code ? '&search_code='.urlencode($search_code) : '');
+print '<form method="POST" action="'.$_SERVER['PHP_SELF'].$ctxurl.'">';
 print '<input type="hidden" name="token" value="'.newToken().'"><input type="hidden" name="action" value="save">';
 print '<div class="div-table-responsive"><table class="liste centpercent">';
 print '<tr class="liste_titre"><th>Gamme</th><th>Code famille</th><th>Libellé famille</th><th class="right">Remise %</th><th class="right">Lignes catalogue</th><th>Note</th></tr>';
