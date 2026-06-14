@@ -367,6 +367,38 @@ class modMMIFournisseurPrice extends DolibarrModules
 			'user'     => 2,
 		);
 
+		// Sous-entree : regles de marge (coef de vente)
+		$this->menu[$r++] = array(
+			'fk_menu'  => 'fk_mainmenu=products,fk_leftmenu=mmifp_supplier_tariffs',
+			'type'     => 'left',
+			'titre'    => 'Marges (vente)',
+			'mainmenu' => 'products',
+			'leftmenu' => 'mmifp_marges',
+			'url'      => '/custom/mmifournisseurprice/mmifp_margin_admin.php',
+			'langs'    => 'mmifournisseurprice@mmifournisseurprice',
+			'position' => 1000 + $r,
+			'enabled'  => '$conf->mmifournisseurprice->enabled',
+			'perms'    => '$user->rights->mmifournisseurprice->ingest->read',
+			'target'   => '',
+			'user'     => 2,
+		);
+
+		// Sous-entree : apercu prix de vente suggeres
+		$this->menu[$r++] = array(
+			'fk_menu'  => 'fk_mainmenu=products,fk_leftmenu=mmifp_supplier_tariffs',
+			'type'     => 'left',
+			'titre'    => 'Prix de vente (aperçu)',
+			'mainmenu' => 'products',
+			'leftmenu' => 'mmifp_sell_preview',
+			'url'      => '/custom/mmifournisseurprice/mmifp_sell_preview.php',
+			'langs'    => 'mmifournisseurprice@mmifournisseurprice',
+			'position' => 1000 + $r,
+			'enabled'  => '$conf->mmifournisseurprice->enabled',
+			'perms'    => '$user->rights->mmifournisseurprice->ingest->read',
+			'target'   => '',
+			'user'     => 2,
+		);
+
 		// Add here entries to declare new menus
 		/* BEGIN MODULEBUILDER TOPMENU
 		$this->menu[$r++] = array(
