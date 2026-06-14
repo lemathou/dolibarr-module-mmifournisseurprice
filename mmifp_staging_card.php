@@ -27,6 +27,7 @@ require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
 require_once DOL_DOCUMENT_ROOT.'/fourn/class/fournisseur.class.php';
 require_once DOL_DOCUMENT_ROOT.'/fourn/class/fournisseur.product.class.php';
 require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_price_journal.class.php';
+require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_projector.class.php';
 
 $langs->loadLangs(array('main', 'products', 'companies'));
 
@@ -137,85 +138,18 @@ if ($canwrite && ($action == 'do_create' || $action == 'do_project')) {
 		}
 	}
 
-	// Contexte de tracabilite : qualification + empreinte d'idempotence
-	$validYear = !empty($item->pricing_valid_year) ? (int) $item->pricing_valid_year : (int) dol_print_date(dol_now(), '%Y');
-	$hikeDate = null;
-	$rh = $db->query("SELECT MAX(effective_date) d FROM ".MAIN_DB_PREFIX."mmifp_supplier_hike
-		WHERE fk_soc = ".((int) $item->fk_soc)." AND effective_date <= '".$db->idate(dol_now())."'");
-	if ($rh && ($oh = $db->fetch_object($rh)) && $oh->d) {
-		$hikeDate = $oh->d;
-	}
-	$srcType = in_array($item->price_net_source, array('NEGOTIATED', 'GRID')) ? $item->price_net_source : ($action == 'do_create' ? 'CREATE' : 'MANUAL');
-	$srcLabel = MMIFP_PriceJournal::buildLabel($item);
-	$newFingerprint = MMIFP_PriceJournal::fingerprint($validYear, $hikeDate, $buyprice);
-
-	// Ligne tarif existante (pour ancien prix + idempotence)
-	$existingPfp = 0;
-	$oldPrice = null;
-	if (!$error && $action == 'do_project') {
-		$rq = $db->query("SELECT rowid, price FROM ".MAIN_DB_PREFIX."product_fournisseur_price
-			WHERE fk_product = ".((int) $product->id)." AND fk_soc = ".((int) $item->fk_soc)."
-			AND ref_fourn = '".$db->escape($ref_fourn)."' ORDER BY rowid LIMIT 1");
-		if ($rq && ($op = $db->fetch_object($rq))) {
-			$existingPfp = (int) $op->rowid;
-			$oldPrice = is_null($op->price) ? null : (float) $op->price;
-		}
-	}
-	$skipWrite = false;
-	if (!$error && $existingPfp > 0) {
-		$lastFp = MMIFP_PriceJournal::lastFingerprint($db, $existingPfp);
-		if ($lastFp !== null && $lastFp === $newFingerprint) {
-			$skipWrite = true; // ce bareme a deja ete applique a l'identique : no-op
-		}
-	}
-
-	if (!$error && !$skipWrite) {
-		// Association fournisseur + prix d'achat
-		$ret = $product->add_fournisseur($user, $item->fk_soc, $ref_fourn, 1);
-		if ($ret < 0 && $ret != -3) {
-			setEventMessages($product->error, $product->errors, 'errors');
+	// Projection (cœur partagé : qualification + empreinte + journal + marquage)
+	if (!$error) {
+		$r = MMIFP_Projector::applyPriceToProduct($db, $user, $conf, $item, $product, $buyprice, $tva, ($action == 'do_create'));
+		if ($r['status'] === 'error') {
+			setEventMessages($r['error'], null, 'errors');
 			$error++;
-		}
-		if (!$error) {
-			$supplier = new Fournisseur($db);
-			$supplier->fetch($item->fk_soc);
-			$ret = $product->update_buyprice(1, $buyprice, $user, 'HT', $supplier, 0, $ref_fourn, $tva, 0, 0, 0, 0, 0, '', array(), '', 0, 'HT', 1, '', '', (string) $item->ean, !empty($item->ean) ? 2 : '');
-			if ($ret < 0) {
-				setEventMessages($product->error, $product->errors, 'errors');
-				$error++;
-			}
 		}
 	}
 
 	if (!$error) {
-		$pfpid = $skipWrite ? $existingPfp : (int) $product->product_fourn_price_id;
-		// Journal qualifie (sauf no-op idempotent)
-		if (!$skipWrite) {
-			MMIFP_PriceJournal::record($db, $user, array(
-				'entity'       => (int) $conf->entity,
-				'fk_soc'       => (int) $item->fk_soc,
-				'fk_product'   => (int) $product->id,
-				'fk_pfp'       => $pfpid,
-				'fk_batch'     => (int) $item->batch_id,
-				'fk_staging'   => (int) $item->rowid,
-				'ref_fourn'    => $ref_fourn,
-				'source_type'  => $srcType,
-				'source_label' => $srcLabel,
-				'valid_year'   => $validYear,
-				'hike_date'    => $hikeDate,
-				'old_price'    => $oldPrice,
-				'new_price'    => $buyprice,
-				'fingerprint'  => $newFingerprint,
-			));
-		}
-		$db->query("UPDATE ".MAIN_DB_PREFIX."mmifp_crawl_staging
-			SET match_status='PROJECTED', fk_product=".((int) $product->id).",
-				fk_product_fournisseur_price=".($pfpid > 0 ? $pfpid : 'NULL').",
-				match_strategy=".($action == 'do_create' ? "'CREATED'" : "match_strategy").",
-				reviewer_user_id=".((int) $user->id).", reviewed_at='".$db->idate(dol_now())."'
-			WHERE rowid=".((int) $id));
 		$db->commit();
-		if ($skipWrite) {
+		if ($r['status'] === 'skipped') {
 			setEventMessages('Barème déjà appliqué à l\'identique (empreinte inchangée) : tarif non réécrit, ligne marquée PROJECTED.', null, 'mesgs');
 		} else {
 			setEventMessages(($action == 'do_create' ? 'Produit créé' : 'Tarif projeté').' et tracé au journal (produit #'.$product->id.').', null, 'mesgs');

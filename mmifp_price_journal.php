@@ -23,15 +23,18 @@
 
 require_once 'main_load.inc.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
+require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_projector.class.php';
 
 $langs->loadLangs(array('main', 'companies', 'products'));
 
 if (!$user->hasRight('mmifournisseurprice', 'ingest', 'read')) {
 	accessforbidden();
 }
+$canwrite = $user->hasRight('mmifournisseurprice', 'ingest', 'write');
 
 $form = new Form($db);
 $P = MAIN_DB_PREFIX;
+$action = GETPOST('action', 'aZ09');
 
 $search_batch  = GETPOST('search_batch', 'int');
 $search_source = GETPOST('search_source', 'alpha');
@@ -55,6 +58,17 @@ if (empty($search_batch) && $batchoptions) {
 }
 
 $sourceoptions = array('NEGOTIATED' => 'Prix négocié', 'GRID' => 'Remise famille', 'CATALOG' => 'Catalogue', 'MANUAL' => 'Manuel', 'CREATE' => 'Création');
+
+// Projection en masse du lot (rapprochees + tarifees ; deja a jour = sautees)
+if ($action == 'project_batch' && $canwrite && $search_batch > 0) {
+	@set_time_limit(0);
+	$r = MMIFP_Projector::projectBatch($db, $user, $conf, $search_batch);
+	$msg = 'Projection du lot #'.$search_batch.' : '.$r['applied'].' appliquée(s), '.$r['skipped'].' déjà à jour (sautée(s)), '.$r['errors'].' erreur(s).';
+	if (!empty($r['samples'])) {
+		$msg .= ' — '.implode(' ; ', array_slice($r['samples'], 0, 3));
+	}
+	setEventMessages($msg, null, $r['errors'] ? 'warnings' : 'mesgs');
+}
 
 llxHeader('', 'Journal des prix fournisseur');
 print load_fiche_titre('Journal des prix & couverture des barèmes', '', 'object_product');
@@ -108,7 +122,19 @@ if ($search_batch > 0) {
 	foreach ($cells as $c) {
 		print '<td class="center" style="background:'.$c[2].';" title="'.dol_escape_htmltag($c[3]).'"><span class="opacitymedium small">'.$c[0].'</span><br><span style="font-size:1.4em;">'.$c[1].'</span></td>';
 	}
-	print '</tr></table></div><br>';
+	print '</tr></table></div>';
+
+	$pending = $cov['A_PROJETER'] + $cov['OBSOLETE'];
+	if ($canwrite && $pending > 0) {
+		print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'?search_batch='.((int) $search_batch).'" class="inline-block">';
+		print '<input type="hidden" name="token" value="'.newToken().'"><input type="hidden" name="action" value="project_batch">';
+		print '<button type="submit" class="button" onclick="return confirm(\'Projeter '.$pending.' ligne(s) vers les tarifs réels ? Les lignes déjà à jour seront sautées.\');">Projeter le lot ('.$pending.' à appliquer)</button>';
+		print ' <span class="opacitymedium">→ écrit les tarifs réels, trace au journal, saute ce qui est déjà à jour</span>';
+		print '</form>';
+	} elseif ($canwrite) {
+		print '<span class="opacitymedium">Tout est à jour — rien à projeter.</span>';
+	}
+	print '<br><br>';
 }
 
 // ---------------------------------------------------------------------------
