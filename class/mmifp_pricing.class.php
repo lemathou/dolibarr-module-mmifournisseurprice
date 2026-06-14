@@ -60,6 +60,7 @@ class MMIFP_Pricing
 		if ($reset) {
 			$db->query("UPDATE ".$P."mmifp_crawl_staging
 				SET price_net_ht = NULL, price_net_source = NULL, discount_pct = NULL,
+					pricing_valid_year = NULL,
 					hike_pct = NULL, hike_reference = NULL, price_net_ht_post_hike = NULL
 				WHERE batch_id = ".$batch_id);
 		}
@@ -82,7 +83,7 @@ class MMIFP_Pricing
 			SET s.price_net_ht = n.price_net_ht,
 				s.discount_pct = CASE WHEN s.price_catalog_ht > 0
 					THEN ROUND((1 - n.price_net_ht / s.price_catalog_ht) * 100, 4) ELSE NULL END,
-				s.price_net_source = 'NEGOTIATED'
+				s.price_net_source = 'NEGOTIATED', s.pricing_valid_year = ".$validYear."
 			WHERE s.batch_id = ".$batch_id."
 				AND s.ref_fourn IS NOT NULL AND s.ref_fourn <> ''";
 		if (!$db->query($sqlNeg)) {
@@ -97,7 +98,7 @@ class MMIFP_Pricing
 				ON f.fk_soc = s.fk_soc AND f.valid_year = ".$validYear." AND f.code_famille = s.discount_category
 			SET s.price_net_ht = ROUND(s.price_catalog_ht * (1 - f.remise), 5),
 				s.discount_pct = ROUND(f.remise * 100, 4),
-				s.price_net_source = 'GRID'
+				s.price_net_source = 'GRID', s.pricing_valid_year = ".$validYear."
 			WHERE s.batch_id = ".$batch_id."
 				AND (s.price_net_source IS NULL OR s.price_net_source = '')
 				AND s.price_catalog_ht IS NOT NULL

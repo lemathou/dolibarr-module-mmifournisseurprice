@@ -43,6 +43,7 @@ CREATE TABLE llx_mmifp_crawl_staging(
 	discount_pct                   decimal(7,4) NULL,
 	discount_category              varchar(64) NULL COMMENT 'code famille fournisseur (ex: CN04C)',
 	price_net_source               varchar(12) NULL COMMENT 'origine prix net : NEGOTIATED|GRID|NULL',
+	pricing_valid_year             integer NULL COMMENT 'millesime du bareme ayant produit le net',
 	hike_pct                       decimal(7,4) NULL COMMENT 'taux de hausse applique (pourcent)',
 	hike_reference                 varchar(128) NULL COMMENT 'libelle/perimetre de la hausse appliquee',
 	price_net_ht_post_hike         decimal(15,5) NULL COMMENT 'prix net HT apres hausse = net x (1 + hike_pct/100)',
