@@ -203,10 +203,14 @@ class MMIFP_Projector
 			);
 		}
 
+		// N'auto-projette QUE les rapprochements surs. Les AMBIGUOUS (plusieurs
+		// candidats) relevent de l'arbitrage humain via la fiche de revue ; PROJECTED
+		// est conserve pour l'idempotence d'un rejeu.
 		$sql = "SELECT * FROM ".$P."mmifp_crawl_staging
 			WHERE batch_id = ".$batch_id."
 				AND fk_product IS NOT NULL
 				AND price_net_ht IS NOT NULL
+				AND match_status IN ('MATCHED', 'PROJECTED')
 			ORDER BY rowid";
 		$rl = $db->query($sql);
 		if (!$rl) {
