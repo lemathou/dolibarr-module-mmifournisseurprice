@@ -42,10 +42,12 @@ class MMIFP_Projector
 	 * @param  float            $buyprice Prix d'achat a appliquer
 	 * @param  float            $tva
 	 * @param  bool             $isCreate Vrai si le produit vient d'etre cree
+	 * @param  array|null       $policy   Qualification du lot : array('grid_kind','apply_mode','valid_year').
+	 *                                     NULL = comportement historique (idempotence par empreinte seule).
 	 * @return array  array('status'=>'applied'|'skipped'|'error', 'error'=>string,
 	 *                'pfp'=>int, 'old'=>float|null, 'new'=>float)
 	 */
-	public static function applyPriceToProduct($db, $user, $conf, $item, $product, $buyprice, $tva, $isCreate = false)
+	public static function applyPriceToProduct($db, $user, $conf, $item, $product, $buyprice, $tva, $isCreate = false, $policy = null)
 	{
 		$P = MAIN_DB_PREFIX;
 		$ref_fourn = (string) $item->ref_fourn;
@@ -82,6 +84,24 @@ class MMIFP_Projector
 			$lastFp = MMIFP_PriceJournal::lastFingerprint($db, $existingPfp);
 			if ($lastFp !== null && $lastFp === $newFingerprint) {
 				$skip = true; // barème déjà appliqué à l'identique
+			}
+		}
+
+		// Politique d'application qualifiee par le lot (grille ABSOLUE).
+		// REPLACE_STALE (defaut) : on n'ecrase QUE les perimes / non renseignes / prix divergents ;
+		// un produit deja bien millesime AU bon prix reste intact. FILL : ne touche pas un prix existant.
+		// REPLACE_ALL : aucun saut supplementaire (idempotence par empreinte conservee).
+		if (!$skip && !$isCreate && $existingPfp > 0 && is_array($policy)) {
+			$mode = !empty($policy['apply_mode']) ? $policy['apply_mode'] : 'REPLACE_STALE';
+			if ($mode === 'FILL') {
+				$skip = true; // prix deja present -> intact
+			} elseif ($mode === 'REPLACE_STALE') {
+				$incomingYear = !empty($policy['valid_year']) ? (int) $policy['valid_year'] : $validYear;
+				$existingYear = self::existingProvenanceYear($db, (int) $product->id, (int) $item->fk_soc);
+				$priceMatches = ($oldPrice !== null && abs((float) $oldPrice - (float) $buyprice) < 0.005);
+				if ($existingYear !== null && $existingYear >= $incomingYear && $priceMatches) {
+					$skip = true; // bien millesime + bon prix -> on ne touche pas
+				}
 			}
 		}
 
@@ -135,6 +155,27 @@ class MMIFP_Projector
 	}
 
 	/**
+	 * Millesime de provenance actuel d'un prix d'achat : le plus recent valid_year
+	 * journalise pour ce produit/fournisseur. NULL si jamais qualifie (= a re-estampiller).
+	 *
+	 * @param  DoliDB $db
+	 * @param  int    $fk_product
+	 * @param  int    $fk_soc
+	 * @return int|null
+	 */
+	protected static function existingProvenanceYear($db, $fk_product, $fk_soc)
+	{
+		$P = MAIN_DB_PREFIX;
+		$r = $db->query("SELECT MAX(valid_year) AS y FROM ".$P."mmifp_price_application
+			WHERE fk_product = ".((int) $fk_product)." AND fk_soc = ".((int) $fk_soc)."
+			AND valid_year IS NOT NULL");
+		if ($r && ($o = $db->fetch_object($r)) && $o->y !== null) {
+			return (int) $o->y;
+		}
+		return null;
+	}
+
+	/**
 	 * Projette en masse toutes les lignes rapprochees + tarifees d'un lot.
 	 * Les lignes deja a jour (meme empreinte) sont sautees ; les produits non
 	 * rapproches ne sont PAS crees (decision admin par ligne).
@@ -150,6 +191,17 @@ class MMIFP_Projector
 		$P = MAIN_DB_PREFIX;
 		$batch_id = (int) $batch_id;
 		$res = array('applied' => 0, 'skipped' => 0, 'errors' => 0, 'samples' => array());
+
+		// Qualification du lot : nature (ABSOLUTE/DELTA), mode d'application, millesime.
+		$policy = null;
+		$rb = $db->query("SELECT grid_kind, apply_mode, valid_year FROM ".$P."mmifp_crawl_batch WHERE rowid = ".$batch_id);
+		if ($rb && ($ob = $db->fetch_object($rb))) {
+			$policy = array(
+				'grid_kind'  => $ob->grid_kind,
+				'apply_mode' => $ob->apply_mode,
+				'valid_year' => is_null($ob->valid_year) ? null : (int) $ob->valid_year,
+			);
+		}
 
 		$sql = "SELECT * FROM ".$P."mmifp_crawl_staging
 			WHERE batch_id = ".$batch_id."
@@ -174,7 +226,7 @@ class MMIFP_Projector
 				continue;
 			}
 			$db->begin();
-			$r = self::applyPriceToProduct($db, $user, $conf, $item, $product, $buyprice, 20, false);
+			$r = self::applyPriceToProduct($db, $user, $conf, $item, $product, $buyprice, 20, false, $policy);
 			if ($r['status'] === 'error') {
 				$db->rollback();
 				$res['errors']++;
