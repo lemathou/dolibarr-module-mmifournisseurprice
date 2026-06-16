@@ -121,6 +121,25 @@ class MMIFP_SupplierConfig
 				),
 			),
 
+			'HYDRALIANS' => array(
+				'parser_name'             => 'hydralians_xlsx',
+				'supplier_code'           => 'HYDRALIANS',
+				'societe_like'            => 'HYDRALIANS%',
+				'supports_regex'          => '/hydralians|ldd|alkor|hayward|pentair|soprema/i',
+				'sheet'                   => array('mode' => 'title', 'title' => 'Export'),
+				'section_carry'           => true,
+				'skip_zero_price'         => true,
+				'discount_category_field' => null,
+				'fields' => array(
+					'ref'              => array(array('equals' => 'CODAG')),
+					'net'              => array(array('has' => array('PX', 'NET'))),
+					'ean'              => array(array('has' => array('GENCOD'))),
+					'label'            => array(array('has' => array('DESIGNATION'))),
+					'ref_constructeur' => array(array('has' => array('REF', 'FOURN'))),
+					'transport'        => array(array('has' => array('TRANSPORT'))),
+				),
+			),
+
 			'POOLSTAR' => array(
 				'parser_name'             => 'poolstar_xlsx',
 				'supplier_code'           => 'POOLSTAR',

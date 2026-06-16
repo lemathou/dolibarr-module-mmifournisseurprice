@@ -198,6 +198,10 @@ class MMIFP_GenericXlsxParser implements MMIFP_SupplierParser
 			} else {
 				$net = null;
 			}
+			// Option : un prix a 0 vaut "pas de prix" (lignes de section a 0, placeholders).
+			if (!empty($this->cfg['skip_zero_price']) && $net !== null && $net == 0.0) {
+				$net = null;
+			}
 
 			// Pas de prix exploitable : ligne de section (report) ou separateur.
 			if ($net === null) {
