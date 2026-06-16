@@ -62,7 +62,7 @@ class MMIFP_Projector
 			$hikeDate = $oh->d;
 		}
 		$srcType = in_array($item->price_net_source, array('NEGOTIATED', 'GRID')) ? $item->price_net_source : ($isCreate ? 'CREATE' : 'MANUAL');
-		$srcLabel = MMIFP_PriceJournal::buildLabel($item);
+		$srcLabel = MMIFP_PriceJournal::buildLabel($item, self::supplierName($db, (int) $item->fk_soc));
 		$newFingerprint = MMIFP_PriceJournal::fingerprint($validYear, $hikeDate, $buyprice);
 
 		// Ligne tarif existante (ancien prix + idempotence)
@@ -177,6 +177,31 @@ class MMIFP_Projector
 			return (int) $o->y;
 		}
 		return null;
+	}
+
+	/** @var array<int,string> Cache des noms de fournisseur (provenance du libelle). */
+	protected static $socNameCache = array();
+
+	/**
+	 * Nom d'un fournisseur (mis en cache), pour le prefixe de provenance du
+	 * libelle de qualification. Chaine vide si introuvable.
+	 *
+	 * @param  DoliDB $db
+	 * @param  int    $fk_soc
+	 * @return string
+	 */
+	protected static function supplierName($db, $fk_soc)
+	{
+		$fk_soc = (int) $fk_soc;
+		if (!array_key_exists($fk_soc, self::$socNameCache)) {
+			$nm = '';
+			$r = $db->query("SELECT nom FROM ".MAIN_DB_PREFIX."societe WHERE rowid = ".$fk_soc);
+			if ($r && ($o = $db->fetch_object($r))) {
+				$nm = (string) $o->nom;
+			}
+			self::$socNameCache[$fk_soc] = $nm;
+		}
+		return self::$socNameCache[$fk_soc];
 	}
 
 	/**

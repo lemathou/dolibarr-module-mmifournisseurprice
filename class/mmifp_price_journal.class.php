@@ -127,11 +127,17 @@ class MMIFP_PriceJournal
 	/**
 	 * Construit un libelle de qualification lisible a partir d'une ligne staging.
 	 *
-	 * @param  object $item Ligne staging (champs price_net_source, discount_category,
-	 *                      discount_pct, hike_pct, hike_reference, pricing_valid_year)
+	 * Le prefixe est le nom du fournisseur (provenance de la grille) suivi du
+	 * millesime. Historiquement code en dur sur "FLUIDRA" (seul fournisseur a
+	 * l'origine) ; desormais pilote par $supplierName pour refleter le vrai
+	 * fournisseur du lot.
+	 *
+	 * @param  object $item         Ligne staging (champs price_net_source, discount_category,
+	 *                              discount_pct, hike_pct, hike_reference, pricing_valid_year)
+	 * @param  string $supplierName Nom du fournisseur (prefixe de provenance)
 	 * @return string
 	 */
-	public static function buildLabel($item)
+	public static function buildLabel($item, $supplierName = '')
 	{
 		$parts = array();
 		if ($item->price_net_source == 'NEGOTIATED') {
@@ -145,6 +151,7 @@ class MMIFP_PriceJournal
 			$parts[] = 'hausse +'.rtrim(rtrim(number_format((float) $item->hike_pct, 2, '.', ''), '0'), '.').' %';
 		}
 		$y = !empty($item->pricing_valid_year) ? $item->pricing_valid_year : '';
-		return trim('FLUIDRA '.$y.' — '.implode(' + ', $parts));
+		$prefix = trim($supplierName.' '.$y);
+		return trim($prefix.' — '.implode(' + ', $parts));
 	}
 }
