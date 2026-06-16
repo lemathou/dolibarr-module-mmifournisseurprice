@@ -140,6 +140,15 @@ class MMIFP_SupplierConfig
 				),
 			),
 
+			'FILTRINOV' => array(
+				'parser_name'    => 'filtrinov_pdf',
+				'supplier_code'  => 'FILTRINOV',
+				'societe_like'   => 'FILTRINOV%',
+				'supports_regex' => '/\.pdf$/i',
+				'parser_class'   => 'MMIFP_PdfFiltrinovParser',
+				'parser_file'    => 'mmifp_parser_filtrinov_pdf.class.php',
+			),
+
 			'JM' => array(
 				'parser_name'             => 'jm_xlsx',
 				'supplier_code'           => 'JM',

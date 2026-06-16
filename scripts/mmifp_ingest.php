@@ -60,7 +60,17 @@ if (!is_readable($localPath)) {
 	exit(1);
 }
 
-$parser = new MMIFP_GenericXlsxParser($cfg);
+// Parser : generique XLSX par defaut, ou classe dediee declaree par la config
+// (ex. PDF). Permet d'etendre a d'autres moteurs sans toucher a l'ingestion.
+if (!empty($cfg['parser_class'])) {
+	if (!empty($cfg['parser_file'])) {
+		require_once __DIR__.'/../class/'.$cfg['parser_file'];
+	}
+	$parserClass = $cfg['parser_class'];
+	$parser = new $parserClass($cfg);
+} else {
+	$parser = new MMIFP_GenericXlsxParser($cfg);
+}
 $meta = $parser->getMetadata();
 
 // 1) Resolution du fournisseur
