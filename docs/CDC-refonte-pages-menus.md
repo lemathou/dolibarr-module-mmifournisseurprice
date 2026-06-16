@@ -5,8 +5,9 @@ Module `mmifournisseurprice` (Dolibarr v19.0-mmi). Objectif : rendre l'outil
 guidé, filtres), sans toucher au moteur d'ingestion déjà en place.
 
 **Statut au 2026-06-16** : T0 ✅ · T1 ✅ · T2 ✅ · T3 ✅ · T4 ✅ (gamme différée, sans source) ·
-T5 ✅ (déjà présent, vérifié). Implémenté sur la branche `1800-supplier-prices-import`,
-testé en dev (compte karl). Reste : pousser, rafraîchir `llx_menu` en prod, valider l'UX.
+T5 ✅ (déjà présent, vérifié) · T6 ✅ (provenance par date + cron auto). Implémenté sur la
+branche `1800-supplier-prices-import`, testé en dev (compte karl). Reste : pousser, rafraîchir
+`llx_menu` + réactiver le module (cron) en prod, valider l'UX.
 
 Décisions produit (validées Yann, 2026-06-16) :
 - **Import** : aperçu (parse → échantillon + compteurs) **puis** validation avant écriture.
@@ -168,6 +169,34 @@ code, taux %, libellé → insert `llx_mmifp_supplier_hike`, source « (saisie a
 Sinon, préciser le manque (accès plus direct, validation, etc.).
 
 ---
+
+## T6 — Provenance par date d'application + projection auto programmée (cron) — **FAIT**
+
+**Objectif** : remplacer le millésime (année) par une **date d'application** précise de la
+grille (deux grilles d'une même année se distinguent), et permettre une **projection
+automatique** opt-in le jour J (anticiper les hausses).
+
+**Décisions (Yann, 2026-06-16)** : (1) le cron ne projette que les **lignes déjà
+rapprochées** (REPLACE_STALE) ; (2) **un seul chemin** — l'import ne projette jamais, le cron
+applique (passé/jour même sous 24 h, futur le jour J) ; (3) **protéger les retouches
+manuelles** : si le prix vif a divergé de ce que l'outil a écrit, le cron saute et signale.
+
+**Réalisé** :
+- Schéma : `batch.auto_apply` + `batch.auto_applied_at` ; `price_application.effective_date`
+  (provenance). Backfill depuis `valid_year`. `valid_year` conservé en dérivé/legacy.
+- `MMIFP_Projector` : provenance par **date** (REPLACE_STALE compare les dates) ;
+  **garde-fou retouche manuelle** (`status='protected'` + flag staging `needs_review`) ;
+  `coverage()` par date ; `applyScheduledGrids()` (cron quotidien, run unique via
+  `auto_applied_at`, charge un admin si `$user` vide) ; `fingerprint()` = provenance chaîne.
+- Chaîne : upload (date d'application + case auto, jamais de projection à l'import) ; journal
+  (panneau « programmation de la grille ») ; overview (colonnes date + état auto) ;
+  cron déclaré (`MMIFournisseurPriceUtils::applyScheduledGrids`, actif) + CLI
+  `scripts/mmifp_apply_scheduled.php` (rattrapage/test).
+
+**Déploiement** : réactiver le module en prod pour enregistrer le job cron (comme le menu).
+
+**Critères d'acceptation** : ✅ application fraîche (grille plus récente) ; ✅ idempotence
+(même date → saute) ; ✅ garde-fou (prix divergé intact + signalé) ; ✅ run unique.
 
 ## Découpage / séquencement conseillé
 
