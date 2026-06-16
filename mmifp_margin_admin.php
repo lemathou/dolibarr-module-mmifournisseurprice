@@ -76,14 +76,38 @@ if ($rd && ($o = $db->fetch_object($rd))) {
 	$defround = $o->rounding;
 }
 
+// Filtres : rubrique (libelle categorie) + fournisseur (categories contenant au
+// moins un produit de ce fournisseur). La page de marge n'a pas d'axe fournisseur
+// natif (regles par categorie) : le filtre fournisseur restreint la liste affichee.
+$search_categ = GETPOST('search_categ', 'alpha');
+$search_socid = GETPOST('search_socid', 'int');
+
+$socoptions = array();
+$rso = $db->query("SELECT DISTINCT s.rowid, s.nom FROM ".$P."societe s
+	JOIN ".$P."product_fournisseur_price pfp ON pfp.fk_soc = s.rowid
+	WHERE s.entity IN (".getEntity('societe').") ORDER BY s.nom");
+while ($rso && ($o = $db->fetch_object($rso))) {
+	$socoptions[$o->rowid] = $o->nom;
+}
+
+$catwhere = " WHERE c.type=0";
+if ($search_categ !== '') {
+	$catwhere .= " AND c.label LIKE '%".$db->escape($db->escapeforlike($search_categ))."%'";
+}
+if ($search_socid > 0) {
+	$catwhere .= " AND EXISTS (SELECT 1 FROM ".$P."categorie_product cp2
+		JOIN ".$P."product_fournisseur_price pfp ON pfp.fk_product = cp2.fk_product
+		WHERE cp2.fk_categorie = c.rowid AND pfp.fk_soc = ".((int) $search_socid).")";
+}
+
 // Categories produit + coef eventuel
 $cats = array();
 $rc = $db->query("SELECT c.rowid, c.label,
 	(SELECT COUNT(*) FROM ".$P."categorie_product cp WHERE cp.fk_categorie=c.rowid) nbprod,
 	m.coef, m.rounding
 	FROM ".$P."categorie c
-	LEFT JOIN ".$P."mmifp_margin_rule m ON m.fk_categorie=c.rowid AND m.entity=".((int) $conf->entity)."
-	WHERE c.type=0 ORDER BY c.label");
+	LEFT JOIN ".$P."mmifp_margin_rule m ON m.fk_categorie=c.rowid AND m.entity=".((int) $conf->entity).
+	$catwhere." ORDER BY c.label");
 while ($rc && ($o = $db->fetch_object($rc))) {
 	$cats[] = $o;
 }
@@ -102,6 +126,17 @@ foreach ($cats as $c) {
 if ($nocat) {
 	print '<div class="warning">⚠️ Aucun produit n\'est rattaché à une catégorie produit Dolibarr aujourd\'hui (catégorisation côté PrestaShop, non synchronisée). Les coefficients par catégorie sont donc <strong>inertes</strong> : c\'est le coefficient par défaut qui s\'applique partout, tant que la catégorisation n\'est pas peuplée.</div><br>';
 }
+
+// Barre de filtres (GET) : rubrique + fournisseur
+print '<form method="GET" action="'.$_SERVER['PHP_SELF'].'">';
+print '<div class="div-table-responsive-no-min" style="margin-bottom:8px;">';
+print 'Fournisseur '.$form->selectarray('search_socid', $socoptions, $search_socid, 1, 0, 0, '', 0, 0, 0, '', 'maxwidth150');
+print ' &nbsp; Rubrique (catégorie) <input type="text" class="flat maxwidth150" name="search_categ" value="'.dol_escape_htmltag($search_categ).'" placeholder="libellé catégorie">';
+print ' <button type="submit" class="button button-search"><span class="fa fa-search"></span></button>';
+if ($search_categ !== '' || $search_socid > 0) {
+	print ' <a class="button button-cancel" href="'.$_SERVER['PHP_SELF'].'">Réinitialiser</a>';
+}
+print '</div></form>';
 
 print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'">';
 print '<input type="hidden" name="token" value="'.newToken().'"><input type="hidden" name="action" value="save">';
