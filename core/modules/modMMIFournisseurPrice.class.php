@@ -303,18 +303,51 @@ class modMMIFournisseurPrice extends DolibarrModules
 		$this->menu = array();
 		$r = 0;
 
-		// Pipeline d'ingestion tarifs fournisseurs (RM1800) : entree sous Produit
+		// Pipeline d'ingestion tarifs fournisseurs (RM1800) : entree sous Produit.
+		// L'accueil est la page de pilotage (overview) ; le staging est une sous-entree.
 		$this->menu[$r++] = array(
 			'fk_menu'  => 'fk_mainmenu=products',
 			'type'     => 'left',
 			'titre'    => 'Tarifs Fournisseur',
 			'mainmenu' => 'products',
 			'leftmenu' => 'mmifp_supplier_tariffs',
+			'url'      => '/custom/mmifournisseurprice/mmifp_overview.php',
+			'langs'    => 'mmifournisseurprice@mmifournisseurprice',
+			'position' => 1000 + $r,
+			'enabled'  => '$conf->mmifournisseurprice->enabled',
+			'perms'    => '$user->rights->mmifournisseurprice->ingest->read',
+			'target'   => '',
+			'user'     => 2,
+		);
+
+		// Sous-entree : ingestion fournisseurs (lignes en staging)
+		$this->menu[$r++] = array(
+			'fk_menu'  => 'fk_mainmenu=products,fk_leftmenu=mmifp_supplier_tariffs',
+			'type'     => 'left',
+			'titre'    => 'Ingestion fournisseurs',
+			'mainmenu' => 'products',
+			'leftmenu' => 'mmifp_ingestion',
 			'url'      => '/custom/mmifournisseurprice/mmifp_staging.php',
 			'langs'    => 'mmifournisseurprice@mmifournisseurprice',
 			'position' => 1000 + $r,
 			'enabled'  => '$conf->mmifournisseurprice->enabled',
 			'perms'    => '$user->rights->mmifournisseurprice->ingest->read',
+			'target'   => '',
+			'user'     => 2,
+		);
+
+		// Sous-entree : import guide d'un nouveau tarif (apercu puis validation)
+		$this->menu[$r++] = array(
+			'fk_menu'  => 'fk_mainmenu=products,fk_leftmenu=mmifp_supplier_tariffs',
+			'type'     => 'left',
+			'titre'    => 'Importer un tarif',
+			'mainmenu' => 'products',
+			'leftmenu' => 'mmifp_upload',
+			'url'      => '/custom/mmifournisseurprice/mmifp_upload.php',
+			'langs'    => 'mmifournisseurprice@mmifournisseurprice',
+			'position' => 1000 + $r,
+			'enabled'  => '$conf->mmifournisseurprice->enabled',
+			'perms'    => '$user->rights->mmifournisseurprice->ingest->write',
 			'target'   => '',
 			'user'     => 2,
 		);

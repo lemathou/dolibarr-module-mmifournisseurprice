@@ -82,31 +82,8 @@ print ' &nbsp; <button type="submit" class="button button-search">Afficher</butt
 print '</form><br>';
 
 if ($search_batch > 0) {
-	$cov = array('A_JOUR' => 0, 'OBSOLETE' => 0, 'A_PROJETER' => 0, 'NON_RAPPROCHE' => 0, 'A_ARBITRER' => 0);
-	$sqlcov = "SELECT CASE
-			WHEN s.price_net_ht IS NULL THEN 'A_ARBITRER'
-			WHEN s.fk_product IS NULL THEN 'NON_RAPPROCHE'
-			WHEN j.rowid IS NULL THEN 'A_PROJETER'
-			WHEN j.valid_year = s.pricing_valid_year
-				AND ABS(j.new_price_ht - COALESCE(s.price_net_ht_post_hike, s.price_net_ht)) < 0.01 THEN 'A_JOUR'
-			ELSE 'OBSOLETE'
-		END AS coverage, COUNT(*) n
-		FROM ".$P."mmifp_crawl_staging s
-		LEFT JOIN (
-			SELECT j1.fk_staging, j1.valid_year, j1.new_price_ht, j1.rowid
-			FROM ".$P."mmifp_price_application j1
-			JOIN (SELECT fk_staging, MAX(rowid) mx FROM ".$P."mmifp_price_application
-				WHERE fk_staging IS NOT NULL GROUP BY fk_staging) jm
-				ON jm.fk_staging = j1.fk_staging AND jm.mx = j1.rowid
-		) j ON j.fk_staging = s.rowid
-		WHERE s.batch_id = ".((int) $search_batch)."
-		GROUP BY coverage";
-	$rc = $db->query($sqlcov);
-	$totcov = 0;
-	while ($rc && ($o = $db->fetch_object($rc))) {
-		$cov[$o->coverage] = (int) $o->n;
-		$totcov += (int) $o->n;
-	}
+	$cov = MMIFP_Projector::coverage($db, $search_batch);
+	$totcov = $cov['total'];
 	$projectable = $cov['A_JOUR'] + $cov['OBSOLETE'] + $cov['A_PROJETER'];
 	$pct = $projectable > 0 ? round($cov['A_JOUR'] * 100 / $projectable, 1) : 0;
 

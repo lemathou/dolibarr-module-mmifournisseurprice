@@ -179,6 +179,53 @@ class MMIFP_Projector
 		return null;
 	}
 
+	/**
+	 * Couverture du bareme d'un lot : repartition des lignes staging par etat
+	 * vis-a-vis du dernier prix journalise. Source unique partagee par le journal
+	 * et l'overview.
+	 *
+	 *   A_JOUR        bareme courant deja applique au tarif reel
+	 *   OBSOLETE      bareme change depuis la derniere projection -> a reprojeter
+	 *   A_PROJETER    rapproche + net calcule, jamais projete
+	 *   NON_RAPPROCHE pas de produit Dolibarr associe
+	 *   A_ARBITRER    pas de prix net (famille sans remise)
+	 *
+	 * @param  DoliDB $db
+	 * @param  int    $batch_id
+	 * @return array  ['A_JOUR'=>int,'OBSOLETE'=>int,'A_PROJETER'=>int,'NON_RAPPROCHE'=>int,'A_ARBITRER'=>int,'total'=>int]
+	 */
+	public static function coverage($db, $batch_id)
+	{
+		$P = MAIN_DB_PREFIX;
+		$cov = array('A_JOUR' => 0, 'OBSOLETE' => 0, 'A_PROJETER' => 0, 'NON_RAPPROCHE' => 0, 'A_ARBITRER' => 0, 'total' => 0);
+		$sql = "SELECT CASE
+				WHEN s.price_net_ht IS NULL THEN 'A_ARBITRER'
+				WHEN s.fk_product IS NULL THEN 'NON_RAPPROCHE'
+				WHEN j.rowid IS NULL THEN 'A_PROJETER'
+				WHEN j.valid_year = s.pricing_valid_year
+					AND ABS(j.new_price_ht - COALESCE(s.price_net_ht_post_hike, s.price_net_ht)) < 0.01 THEN 'A_JOUR'
+				ELSE 'OBSOLETE'
+			END AS coverage, COUNT(*) n
+			FROM ".$P."mmifp_crawl_staging s
+			LEFT JOIN (
+				SELECT j1.fk_staging, j1.valid_year, j1.new_price_ht, j1.rowid
+				FROM ".$P."mmifp_price_application j1
+				JOIN (SELECT fk_staging, MAX(rowid) mx FROM ".$P."mmifp_price_application
+					WHERE fk_staging IS NOT NULL GROUP BY fk_staging) jm
+					ON jm.fk_staging = j1.fk_staging AND jm.mx = j1.rowid
+			) j ON j.fk_staging = s.rowid
+			WHERE s.batch_id = ".((int) $batch_id)."
+			GROUP BY coverage";
+		$rc = $db->query($sql);
+		while ($rc && ($o = $db->fetch_object($rc))) {
+			if (isset($cov[$o->coverage])) {
+				$cov[$o->coverage] = (int) $o->n;
+			}
+			$cov['total'] += (int) $o->n;
+		}
+		return $cov;
+	}
+
 	/** @var array<int,string> Cache des noms de fournisseur (provenance du libelle). */
 	protected static $socNameCache = array();
 
