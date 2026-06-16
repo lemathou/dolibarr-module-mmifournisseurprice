@@ -59,7 +59,7 @@ class MMIFP_GenericXlsxParser implements MMIFP_SupplierParser
 	 */
 	public function supports($filePath)
 	{
-		if (!preg_match('/\.xlsx$/i', basename($filePath))) {
+		if (!preg_match('/\.xls[xm]?$/i', basename($filePath))) {
 			return false;
 		}
 		if (!empty($this->cfg['supports_regex'])) {
@@ -293,7 +293,8 @@ class MMIFP_GenericXlsxParser implements MMIFP_SupplierParser
 	private function findHeaderMap($ws, $lastCol)
 	{
 		$rules = $this->cfg['fields'];
-		for ($r = 1; $r <= 12; $r++) {
+		$maxHeaderRow = !empty($this->cfg['header_scan_rows']) ? (int) $this->cfg['header_scan_rows'] : 15;
+		for ($r = 1; $r <= $maxHeaderRow; $r++) {
 			$cols = array();
 			for ($c = 1; $c <= $lastCol; $c++) {
 				$h = MMIFP_StagingItem::normalizeLabel($this->cellAt($ws, $c, $r));

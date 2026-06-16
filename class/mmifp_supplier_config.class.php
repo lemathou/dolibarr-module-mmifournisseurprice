@@ -140,6 +140,24 @@ class MMIFP_SupplierConfig
 				),
 			),
 
+			'JM' => array(
+				'parser_name'             => 'jm_xlsx',
+				'supplier_code'           => 'JM',
+				'societe_like'            => 'JM%',
+				'supports_regex'          => '/\.xls[xm]?$/i',
+				'sheet'                   => array('mode' => 'all'),
+				'section_carry'           => true,
+				'skip_zero_price'         => true,
+				'discount_category_field' => null,
+				'fields' => array(
+					'ref'     => array(array('equals' => 'REFERENCE')),
+					'label'   => array(array('has' => array('DESIGNATION'))),
+					'catalog' => array(array('has' => array('PRIX PUBLIC'))),
+					'net'     => array(array('has' => array('PRIX NET'))),
+					'remise'  => array(array('has' => array('REMISE'))),
+				),
+			),
+
 			'CF GROUP' => array(
 				'parser_name'             => 'cfgroup_xlsx',
 				'supplier_code'           => 'CFGROUP',
