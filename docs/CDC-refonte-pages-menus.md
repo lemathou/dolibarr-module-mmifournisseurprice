@@ -4,6 +4,10 @@ Module `mmifournisseurprice` (Dolibarr v19.0-mmi). Objectif : rendre l'outil
 « Tarifs Fournisseur » navigable et opérationnel (accueil de pilotage, import
 guidé, filtres), sans toucher au moteur d'ingestion déjà en place.
 
+**Statut au 2026-06-16** : T0 ✅ · T1 ✅ · T2 ✅ · T3 ✅ · T4 ✅ (gamme différée, sans source) ·
+T5 ✅ (déjà présent, vérifié). Implémenté sur la branche `1800-supplier-prices-import`,
+testé en dev (compte karl). Reste : pousser, rafraîchir `llx_menu` en prod, valider l'UX.
+
 Décisions produit (validées Yann, 2026-06-16) :
 - **Import** : aperçu (parse → échantillon + compteurs) **puis** validation avant écriture.
 - **Rubrique** = trois axes cumulables : catégorie produit Dolibarr **+** famille
