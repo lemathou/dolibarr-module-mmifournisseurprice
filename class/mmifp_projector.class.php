@@ -113,7 +113,11 @@ class MMIFP_Projector
 			}
 			$supplier = new Fournisseur($db);
 			$supplier->fetch($item->fk_soc);
-			$ret = $product->update_buyprice(1, $buyprice, $user, 'HT', $supplier, 0, $ref_fourn, $tva, 0, 0, 0, 0, 0, '', array(), '', 0, 'HT', 1, '', '', (string) $item->ean, !empty($item->ean) ? 2 : '');
+			// NB : on ne renseigne PAS le code-barres de la ligne tarif depuis l'EAN.
+			// Dolibarr impose l'unicite globale (barcode, type, entity) sur
+			// product_fournisseur_price ; or un meme EAN est partage entre fournisseurs
+			// pour un meme produit -> collision. L'EAN reste trace en staging/journal.
+			$ret = $product->update_buyprice(1, $buyprice, $user, 'HT', $supplier, 0, $ref_fourn, $tva, 0, 0, 0, 0, 0, '', array(), '', 0, 'HT', 1, '', '', '', '');
 			if ($ret < 0) {
 				$out['error'] = $product->error;
 				return $out;
