@@ -28,16 +28,18 @@
 class MMIFP_PriceJournal
 {
 	/**
-	 * Empreinte d'idempotence d'une application de prix.
+	 * Empreinte d'idempotence d'une application de prix. La provenance est une chaine
+	 * (date d'effet Y-m-d, ou millesime) : deux grilles d'une meme annee donnent des
+	 * empreintes distinctes. NB : ne pas caster en int (perdrait le jour/mois).
 	 *
-	 * @param  int         $validYear Millesime du bareme
-	 * @param  string|null $hikeDate  Date d'effet de la hausse appliquee (Y-m-d) ou null
-	 * @param  float       $newPrice  Prix d'achat applique
-	 * @return string                 SHA1
+	 * @param  int|string  $provenance Provenance du bareme (date d'effet Y-m-d ou annee)
+	 * @param  string|null $hikeDate   Date d'effet de la hausse appliquee (Y-m-d) ou null
+	 * @param  float       $newPrice   Prix d'achat applique
+	 * @return string                  SHA1
 	 */
-	public static function fingerprint($validYear, $hikeDate, $newPrice)
+	public static function fingerprint($provenance, $hikeDate, $newPrice)
 	{
-		return sha1(((int) $validYear).'|'.($hikeDate ? $hikeDate : '').'|'.number_format((float) $newPrice, 5, '.', ''));
+		return sha1(trim((string) $provenance).'|'.($hikeDate ? $hikeDate : '').'|'.number_format((float) $newPrice, 5, '.', ''));
 	}
 
 	/**
@@ -108,6 +110,7 @@ class MMIFP_PriceJournal
 			'source_type'                  => "'".$db->escape($a['source_type'])."'",
 			'source_label'                 => empty($a['source_label']) ? 'NULL' : "'".$db->escape($a['source_label'])."'",
 			'valid_year'                   => empty($a['valid_year']) ? 'NULL' : (int) $a['valid_year'],
+			'effective_date'               => empty($a['effective_date']) ? 'NULL' : "'".$db->escape($a['effective_date'])."'",
 			'hike_date'                    => empty($a['hike_date']) ? 'NULL' : "'".$db->escape($a['hike_date'])."'",
 			'old_price_ht'                 => is_null($old) ? 'NULL' : (string) $old,
 			'new_price_ht'                 => (string) $new,
@@ -132,12 +135,13 @@ class MMIFP_PriceJournal
 	 * l'origine) ; desormais pilote par $supplierName pour refleter le vrai
 	 * fournisseur du lot.
 	 *
-	 * @param  object $item         Ligne staging (champs price_net_source, discount_category,
-	 *                              discount_pct, hike_pct, hike_reference, pricing_valid_year)
-	 * @param  string $supplierName Nom du fournisseur (prefixe de provenance)
+	 * @param  object      $item         Ligne staging (champs price_net_source, discount_category,
+	 *                                   discount_pct, hike_pct, hike_reference, pricing_valid_year)
+	 * @param  string      $supplierName Nom du fournisseur (prefixe de provenance)
+	 * @param  string|null $effDate      Date d'effet de la grille (YYYY-MM-DD), prioritaire sur l'annee
 	 * @return string
 	 */
-	public static function buildLabel($item, $supplierName = '')
+	public static function buildLabel($item, $supplierName = '', $effDate = null)
 	{
 		$parts = array();
 		if ($item->price_net_source == 'NEGOTIATED') {
@@ -150,8 +154,15 @@ class MMIFP_PriceJournal
 		if (!is_null($item->hike_pct)) {
 			$parts[] = 'hausse +'.rtrim(rtrim(number_format((float) $item->hike_pct, 2, '.', ''), '0'), '.').' %';
 		}
-		$y = !empty($item->pricing_valid_year) ? $item->pricing_valid_year : '';
-		$prefix = trim($supplierName.' '.$y);
+		// Provenance : date d'effet si connue (jj/mm/aaaa), sinon millesime. Formatage
+		// manuel (pas de dependance Dolibarr : utilisable en CLI comme en web).
+		if (!empty($effDate)) {
+			$d = substr((string) $effDate, 0, 10);
+			$prov = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $d, $m) ? ($m[3].'/'.$m[2].'/'.$m[1]) : $d;
+		} else {
+			$prov = !empty($item->pricing_valid_year) ? $item->pricing_valid_year : '';
+		}
+		$prefix = trim($supplierName.' '.$prov);
 		return trim($prefix.' — '.implode(' + ', $parts));
 	}
 }

@@ -28,6 +28,8 @@ CREATE TABLE llx_mmifp_crawl_batch(
 	apply_mode          varchar(16) DEFAULT 'REPLACE_STALE' NOT NULL COMMENT 'REPLACE_STALE | REPLACE_ALL | FILL | INCREMENT',
 	valid_year          integer NULL COMMENT 'millesime de la grille (ex: 2026)',
 	effective_date      date NULL COMMENT 'date d''effet de la grille/hausse',
+	auto_apply          tinyint(1) DEFAULT 0 NOT NULL COMMENT 'grille a projeter automatiquement a effective_date (opt-in)',
+	auto_applied_at     datetime NULL COMMENT 'horodatage de la projection auto par le cron (NULL = pas encore)',
 	grid_label          varchar(128) NULL COMMENT 'libelle lisible de la grille (ex: FLUIDRA tarif mars 2026)',
 	nb_items_parsed     integer DEFAULT 0 NOT NULL,
 	nb_items_matched    integer DEFAULT 0 NOT NULL,

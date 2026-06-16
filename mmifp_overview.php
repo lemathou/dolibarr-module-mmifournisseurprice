@@ -105,8 +105,9 @@ $statuslabels = array(
 );
 print load_fiche_titre('Derniers lots ingérés', '', '');
 print '<table class="liste centpercent">';
-print '<tr class="liste_titre"><th>Lot</th><th>Fournisseur</th><th>Date</th><th>Millésime</th><th>Grille</th><th class="right">Lignes</th><th>Statut</th><th></th></tr>';
-$sql2 = "SELECT b.rowid, b.datec, b.status, b.nb_items_parsed, b.valid_year, b.grid_label, s.nom
+print '<tr class="liste_titre"><th>Lot</th><th>Fournisseur</th><th>Importé</th><th>Date d\'application</th><th>Auto</th><th>Grille</th><th class="right">Lignes</th><th>Statut</th><th></th></tr>';
+$today = dol_print_date(dol_now(), '%Y-%m-%d');
+$sql2 = "SELECT b.rowid, b.datec, b.status, b.nb_items_parsed, b.effective_date, b.auto_apply, b.auto_applied_at, b.grid_label, s.nom
 	FROM ".$P."mmifp_crawl_batch b
 	LEFT JOIN ".$P."societe s ON s.rowid = b.fk_soc
 	ORDER BY b.rowid DESC ".$db->plimit(15, 0);
@@ -115,11 +116,20 @@ $nlot = 0;
 while ($res2 && ($o = $db->fetch_object($res2))) {
 	$nlot++;
 	$st = isset($statuslabels[$o->status]) ? $statuslabels[$o->status] : $o->status;
+	$eff = !empty($o->effective_date) ? substr($o->effective_date, 0, 10) : '';
+	if (!empty($o->auto_applied_at)) {
+		$auto = '<span class="badge badge-status4 badge-status" title="appliquée le '.dol_print_date($db->jdate($o->auto_applied_at), 'dayhour').'">appliquée</span>';
+	} elseif ($o->auto_apply) {
+		$auto = ($eff !== '' && $eff > $today) ? '<span class="badge badge-status1 badge-status">programmée</span>' : '<span class="badge badge-status1 badge-status">à appliquer</span>';
+	} else {
+		$auto = '<span class="opacitymedium">—</span>';
+	}
 	print '<tr class="oddeven">';
 	print '<td><a href="'.$journalurl.'?search_batch='.((int) $o->rowid).'">#'.((int) $o->rowid).'</a></td>';
 	print '<td>'.dol_escape_htmltag($o->nom ? $o->nom : ('#'.$o->rowid)).'</td>';
 	print '<td class="nowrap">'.dol_print_date($db->jdate($o->datec), 'dayhour').'</td>';
-	print '<td>'.($o->valid_year ? (int) $o->valid_year : '<span class="opacitymedium">—</span>').'</td>';
+	print '<td class="nowrap">'.($eff !== '' ? dol_escape_htmltag($eff) : '<span class="opacitymedium">—</span>').'</td>';
+	print '<td>'.$auto.'</td>';
 	print '<td class="tdoverflowmax200" title="'.dol_escape_htmltag($o->grid_label).'">'.dol_escape_htmltag($o->grid_label).'</td>';
 	print '<td class="right">'.((int) $o->nb_items_parsed).'</td>';
 	print '<td>'.dol_escape_htmltag($st).'</td>';
@@ -127,7 +137,7 @@ while ($res2 && ($o = $db->fetch_object($res2))) {
 	print '</tr>';
 }
 if (!$nlot) {
-	print '<tr><td colspan="8" class="opacitymedium center">Aucun lot.</td></tr>';
+	print '<tr><td colspan="9" class="opacitymedium center">Aucun lot.</td></tr>';
 }
 print '</table>';
 

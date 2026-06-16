@@ -256,6 +256,21 @@ class modMMIFournisseurPrice extends DolibarrModules
 				'test' => '$conf->mmifournisseurprice->enabled',
 				'priority' => 50,
 			),
+			// RM1800 : projection automatique des grilles cochees "auto" a leur date d'effet.
+			1 => array(
+				'label' => 'Tarifs fournisseur : projection auto des grilles programmées',
+				'jobtype' => 'method',
+				'class' => '/mmifournisseurprice/class/mmifournisseurpriceutils.class.php',
+				'objectname' => 'MMIFournisseurPriceUtils',
+				'method' => 'applyScheduledGrids',
+				'parameters' => '',
+				'comment' => 'Applique les grilles fournisseur a date d\'effet atteinte (opt-in)',
+				'frequency' => 1,
+				'unitfrequency' => 86400,
+				'status' => 1,
+				'test' => '$conf->mmifournisseurprice->enabled',
+				'priority' => 55,
+			),
 		);
 		// Example: $this->cronjobs=array(
 		//    0=>array('label'=>'My label', 'jobtype'=>'method', 'class'=>'/dir/class/file.class.php', 'objectname'=>'MyClass', 'method'=>'myMethod', 'parameters'=>'param1, param2', 'comment'=>'Comment', 'frequency'=>2, 'unitfrequency'=>3600, 'status'=>0, 'test'=>'$conf->mmifournisseurprice->enabled', 'priority'=>50),

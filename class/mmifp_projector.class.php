@@ -53,8 +53,15 @@ class MMIFP_Projector
 		$ref_fourn = (string) $item->ref_fourn;
 		$out = array('status' => 'error', 'error' => '', 'pfp' => 0, 'old' => null, 'new' => (float) $buyprice);
 
-		// Contexte de tracabilite
-		$validYear = !empty($item->pricing_valid_year) ? (int) $item->pricing_valid_year : (int) dol_print_date(dol_now(), '%Y');
+		// Contexte de tracabilite. La PROVENANCE est une date d'effet (effective_date du
+		// lot) : deux grilles d'une meme annee se distinguent. valid_year reste derive
+		// pour l'affichage/legacy.
+		$effDate = !empty($policy['effective_date']) ? substr((string) $policy['effective_date'], 0, 10) : null;
+		if ($effDate === null && !empty($item->pricing_valid_year)) {
+			$effDate = sprintf('%04d-01-01', (int) $item->pricing_valid_year);
+		}
+		$validYear = $effDate !== null ? (int) substr($effDate, 0, 4)
+			: (!empty($item->pricing_valid_year) ? (int) $item->pricing_valid_year : (int) dol_print_date(dol_now(), '%Y'));
 		$hikeDate = null;
 		$rh = $db->query("SELECT MAX(effective_date) d FROM ".$P."mmifp_supplier_hike
 			WHERE fk_soc = ".((int) $item->fk_soc)." AND effective_date <= '".$db->idate(dol_now())."'");
@@ -62,8 +69,8 @@ class MMIFP_Projector
 			$hikeDate = $oh->d;
 		}
 		$srcType = in_array($item->price_net_source, array('NEGOTIATED', 'GRID')) ? $item->price_net_source : ($isCreate ? 'CREATE' : 'MANUAL');
-		$srcLabel = MMIFP_PriceJournal::buildLabel($item, self::supplierName($db, (int) $item->fk_soc));
-		$newFingerprint = MMIFP_PriceJournal::fingerprint($validYear, $hikeDate, $buyprice);
+		$srcLabel = MMIFP_PriceJournal::buildLabel($item, self::supplierName($db, (int) $item->fk_soc), $effDate);
+		$newFingerprint = MMIFP_PriceJournal::fingerprint($effDate !== null ? $effDate : $validYear, $hikeDate, $buyprice);
 
 		// Ligne tarif existante (ancien prix + idempotence)
 		$existingPfp = 0;
@@ -80,6 +87,7 @@ class MMIFP_Projector
 		$out['old'] = $oldPrice;
 
 		$skip = false;
+		$protected = false;
 		if ($existingPfp > 0) {
 			$lastFp = MMIFP_PriceJournal::lastFingerprint($db, $existingPfp);
 			if ($lastFp !== null && $lastFp === $newFingerprint) {
@@ -89,20 +97,38 @@ class MMIFP_Projector
 
 		// Politique d'application qualifiee par le lot (grille ABSOLUE).
 		// REPLACE_STALE (defaut) : on n'ecrase QUE les perimes / non renseignes / prix divergents ;
-		// un produit deja bien millesime AU bon prix reste intact. FILL : ne touche pas un prix existant.
-		// REPLACE_ALL : aucun saut supplementaire (idempotence par empreinte conservee).
+		// une grille deja appliquee a une date >= a la date entrante, au bon prix, reste intacte.
+		// Garde-fou : si le prix vif a diverge du dernier prix que l'outil a ecrit, c'est une
+		// RETOUCHE MANUELLE -> on protege (on n'ecrase pas, on signale). FILL : ne touche pas un
+		// prix existant. REPLACE_ALL : ecrase sans garde-fou (override explicite).
 		if (!$skip && !$isCreate && $existingPfp > 0 && is_array($policy)) {
 			$mode = !empty($policy['apply_mode']) ? $policy['apply_mode'] : 'REPLACE_STALE';
 			if ($mode === 'FILL') {
 				$skip = true; // prix deja present -> intact
 			} elseif ($mode === 'REPLACE_STALE') {
-				$incomingYear = !empty($policy['valid_year']) ? (int) $policy['valid_year'] : $validYear;
-				$existingYear = self::existingProvenanceYear($db, (int) $product->id, (int) $item->fk_soc);
-				$priceMatches = ($oldPrice !== null && abs((float) $oldPrice - (float) $buyprice) < 0.005);
-				if ($existingYear !== null && $existingYear >= $incomingYear && $priceMatches) {
-					$skip = true; // bien millesime + bon prix -> on ne touche pas
+				$prov = self::existingProvenance($db, (int) $product->id, (int) $item->fk_soc);
+				if ($prov['has'] && $prov['price'] !== null && $oldPrice !== null
+					&& abs((float) $oldPrice - (float) $prov['price']) > 0.005) {
+					$protected = true; // retouche manuelle depuis la derniere ecriture de l'outil
+				} else {
+					$incomingDate = $effDate;
+					$priceMatches = ($oldPrice !== null && abs((float) $oldPrice - (float) $buyprice) < 0.005);
+					if ($prov['has'] && $prov['date'] !== null && $incomingDate !== null
+						&& $prov['date'] >= $incomingDate && $priceMatches) {
+						$skip = true; // deja a jour a cette date (ou plus recent) + bon prix
+					}
 				}
 			}
+		}
+
+		// Retouche manuelle protegee : on n'ecrase pas, on flague pour revue.
+		if ($protected) {
+			$db->query("UPDATE ".$P."mmifp_crawl_staging
+				SET needs_review = 1, review_note = '".$db->escape('Retouche manuelle protégée : grille '.($effDate !== null ? $effDate : '').' non appliquée (prix modifié hors outil)')."'
+				WHERE rowid = ".((int) $item->rowid));
+			$out['pfp'] = $existingPfp;
+			$out['status'] = 'protected';
+			return $out;
 		}
 
 		if (!$skip) {
@@ -139,6 +165,7 @@ class MMIFP_Projector
 				'source_type'  => $srcType,
 				'source_label' => $srcLabel,
 				'valid_year'   => $validYear,
+				'effective_date' => $effDate,
 				'hike_date'    => $hikeDate,
 				'old_price'    => $oldPrice,
 				'new_price'    => $buyprice,
@@ -159,24 +186,33 @@ class MMIFP_Projector
 	}
 
 	/**
-	 * Millesime de provenance actuel d'un prix d'achat : le plus recent valid_year
-	 * journalise pour ce produit/fournisseur. NULL si jamais qualifie (= a re-estampiller).
+	 * Provenance actuelle d'un prix d'achat : derniere ligne journalisee par l'outil
+	 * pour ce produit/fournisseur. Donne la date d'effet de reference (effective_date,
+	 * derivee de valid_year si absente) et le dernier prix ecrit par l'outil. Sert a
+	 * la fois au REPLACE_STALE (date) et au garde-fou retouche manuelle (prix).
 	 *
 	 * @param  DoliDB $db
 	 * @param  int    $fk_product
 	 * @param  int    $fk_soc
-	 * @return int|null
+	 * @return array  ['has'=>bool,'date'=>string|null (YYYY-MM-DD),'price'=>float|null]
 	 */
-	protected static function existingProvenanceYear($db, $fk_product, $fk_soc)
+	protected static function existingProvenance($db, $fk_product, $fk_soc)
 	{
 		$P = MAIN_DB_PREFIX;
-		$r = $db->query("SELECT MAX(valid_year) AS y FROM ".$P."mmifp_price_application
+		$r = $db->query("SELECT effective_date, valid_year, new_price_ht
+			FROM ".$P."mmifp_price_application
 			WHERE fk_product = ".((int) $fk_product)." AND fk_soc = ".((int) $fk_soc)."
-			AND valid_year IS NOT NULL");
-		if ($r && ($o = $db->fetch_object($r)) && $o->y !== null) {
-			return (int) $o->y;
+			ORDER BY rowid DESC LIMIT 1");
+		if ($r && ($o = $db->fetch_object($r))) {
+			$date = !empty($o->effective_date) ? substr((string) $o->effective_date, 0, 10)
+				: (!empty($o->valid_year) ? sprintf('%04d-01-01', (int) $o->valid_year) : null);
+			return array(
+				'has'   => true,
+				'date'  => $date,
+				'price' => is_null($o->new_price_ht) ? null : (float) $o->new_price_ht,
+			);
 		}
-		return null;
+		return array('has' => false, 'date' => null, 'price' => null);
 	}
 
 	/**
@@ -198,17 +234,20 @@ class MMIFP_Projector
 	{
 		$P = MAIN_DB_PREFIX;
 		$cov = array('A_JOUR' => 0, 'OBSOLETE' => 0, 'A_PROJETER' => 0, 'NON_RAPPROCHE' => 0, 'A_ARBITRER' => 0, 'total' => 0);
+		// "A jour" = la derniere application journalisee de la ligne porte la meme date
+		// d'effet que le lot (provenance par date) et le bon prix.
 		$sql = "SELECT CASE
 				WHEN s.price_net_ht IS NULL THEN 'A_ARBITRER'
 				WHEN s.fk_product IS NULL THEN 'NON_RAPPROCHE'
 				WHEN j.rowid IS NULL THEN 'A_PROJETER'
-				WHEN j.valid_year = s.pricing_valid_year
+				WHEN j.effective_date <=> b.effective_date
 					AND ABS(j.new_price_ht - COALESCE(s.price_net_ht_post_hike, s.price_net_ht)) < 0.01 THEN 'A_JOUR'
 				ELSE 'OBSOLETE'
 			END AS coverage, COUNT(*) n
 			FROM ".$P."mmifp_crawl_staging s
+			JOIN ".$P."mmifp_crawl_batch b ON b.rowid = s.batch_id
 			LEFT JOIN (
-				SELECT j1.fk_staging, j1.valid_year, j1.new_price_ht, j1.rowid
+				SELECT j1.fk_staging, j1.effective_date, j1.new_price_ht, j1.rowid
 				FROM ".$P."mmifp_price_application j1
 				JOIN (SELECT fk_staging, MAX(rowid) mx FROM ".$P."mmifp_price_application
 					WHERE fk_staging IS NOT NULL GROUP BY fk_staging) jm
@@ -266,16 +305,18 @@ class MMIFP_Projector
 	{
 		$P = MAIN_DB_PREFIX;
 		$batch_id = (int) $batch_id;
-		$res = array('applied' => 0, 'skipped' => 0, 'errors' => 0, 'samples' => array());
+		$res = array('applied' => 0, 'skipped' => 0, 'protected' => 0, 'errors' => 0, 'samples' => array());
 
-		// Qualification du lot : nature (ABSOLUTE/DELTA), mode d'application, millesime.
+		// Qualification du lot : nature (ABSOLUTE/DELTA), mode d'application, date d'effet
+		// (provenance) + millesime derive (legacy).
 		$policy = null;
-		$rb = $db->query("SELECT grid_kind, apply_mode, valid_year FROM ".$P."mmifp_crawl_batch WHERE rowid = ".$batch_id);
+		$rb = $db->query("SELECT grid_kind, apply_mode, valid_year, effective_date FROM ".$P."mmifp_crawl_batch WHERE rowid = ".$batch_id);
 		if ($rb && ($ob = $db->fetch_object($rb))) {
 			$policy = array(
-				'grid_kind'  => $ob->grid_kind,
-				'apply_mode' => $ob->apply_mode,
-				'valid_year' => is_null($ob->valid_year) ? null : (int) $ob->valid_year,
+				'grid_kind'      => $ob->grid_kind,
+				'apply_mode'     => $ob->apply_mode,
+				'valid_year'     => is_null($ob->valid_year) ? null : (int) $ob->valid_year,
+				'effective_date' => empty($ob->effective_date) ? null : substr((string) $ob->effective_date, 0, 10),
 			);
 		}
 
@@ -315,9 +356,69 @@ class MMIFP_Projector
 				}
 			} else {
 				$db->commit();
-				$res[$r['status']]++;
+				if (isset($res[$r['status']])) {
+					$res[$r['status']]++;
+				}
 			}
 		}
 		return $res;
+	}
+
+	/**
+	 * Applique automatiquement les grilles dont la date d'effet est arrivee et qui
+	 * sont cochees "auto" (opt-in), une seule fois. Appelee par le cron quotidien.
+	 *
+	 * Pour chaque lot : auto_apply=1, effective_date <= aujourd'hui, auto_applied_at NULL
+	 * -> projection des lignes rapprochees (REPLACE_STALE, retouches manuelles protegees),
+	 * puis horodatage auto_applied_at pour ne pas rejouer. Un lot sans aucune ligne
+	 * rapprochee est tout de meme marque applique (rien a projeter).
+	 *
+	 * @param  DoliDB $db
+	 * @param  User   $user
+	 * @param  object $conf
+	 * @return array  ['batches'=>int,'applied'=>int,'skipped'=>int,'protected'=>int,'errors'=>int,'details'=>array]
+	 */
+	public static function applyScheduledGrids($db, $user, $conf)
+	{
+		$P = MAIN_DB_PREFIX;
+		$summary = array('batches' => 0, 'applied' => 0, 'skipped' => 0, 'protected' => 0, 'errors' => 0, 'details' => array());
+
+		// Garde-fou : l'ecriture des prix exige un utilisateur valide avec ses droits.
+		// En contexte cron/CLI, $user peut etre vide -> on charge un admin actif.
+		if (empty($user) || empty($user->id)) {
+			require_once DOL_DOCUMENT_ROOT.'/user/class/user.class.php';
+			$ru = $db->query("SELECT rowid FROM ".$P."user WHERE admin = 1 AND statut = 1 ORDER BY rowid LIMIT 1");
+			if ($ru && ($ou = $db->fetch_object($ru))) {
+				$user = new User($db);
+				$user->fetch((int) $ou->rowid);
+				$user->getrights();
+			}
+		}
+
+		$today = dol_print_date(dol_now(), '%Y-%m-%d');
+		$rb = $db->query("SELECT rowid, grid_label, effective_date FROM ".$P."mmifp_crawl_batch
+			WHERE auto_apply = 1 AND auto_applied_at IS NULL
+				AND effective_date IS NOT NULL AND effective_date <= '".$db->escape($today)."'
+			ORDER BY effective_date, rowid");
+		$batchIds = array();
+		while ($rb && ($ob = $db->fetch_object($rb))) {
+			$batchIds[(int) $ob->rowid] = $ob;
+		}
+
+		foreach ($batchIds as $bid => $ob) {
+			$r = self::projectBatch($db, $user, $conf, $bid);
+			$db->query("UPDATE ".$P."mmifp_crawl_batch SET auto_applied_at = '".$db->idate(dol_now())."',
+				status = 'PROJECTED' WHERE rowid = ".((int) $bid));
+			$summary['batches']++;
+			$summary['applied']   += (int) $r['applied'];
+			$summary['skipped']   += (int) $r['skipped'];
+			$summary['protected'] += (int) (isset($r['protected']) ? $r['protected'] : 0);
+			$summary['errors']    += (int) $r['errors'];
+			$summary['details'][] = 'Lot #'.$bid.' ('.$ob->grid_label.', '.substr((string) $ob->effective_date, 0, 10).') : '
+				.$r['applied'].' appliquée(s), '.$r['skipped'].' déjà à jour, '
+				.(isset($r['protected']) ? $r['protected'] : 0).' protégée(s), '.$r['errors'].' erreur(s).';
+			dol_syslog('MMIFP applyScheduledGrids: lot #'.$bid.' applique ('.$r['applied'].' lignes)', LOG_INFO);
+		}
+		return $summary;
 	}
 }

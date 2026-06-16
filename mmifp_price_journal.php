@@ -63,11 +63,27 @@ $sourceoptions = array('NEGOTIATED' => 'Prix négocié', 'GRID' => 'Remise famil
 if ($action == 'project_batch' && $canwrite && $search_batch > 0) {
 	@set_time_limit(0);
 	$r = MMIFP_Projector::projectBatch($db, $user, $conf, $search_batch);
-	$msg = 'Projection du lot #'.$search_batch.' : '.$r['applied'].' appliquée(s), '.$r['skipped'].' déjà à jour (sautée(s)), '.$r['errors'].' erreur(s).';
+	$msg = 'Projection du lot #'.$search_batch.' : '.$r['applied'].' appliquée(s), '.$r['skipped'].' déjà à jour (sautée(s)), '
+		.(isset($r['protected']) && $r['protected'] ? $r['protected'].' protégée(s), ' : '').$r['errors'].' erreur(s).';
 	if (!empty($r['samples'])) {
 		$msg .= ' — '.implode(' ; ', array_slice($r['samples'], 0, 3));
 	}
 	setEventMessages($msg, null, $r['errors'] ? 'warnings' : 'mesgs');
+}
+
+// Programmation de la grille : date d'effet + projection automatique (opt-in)
+if ($action == 'set_schedule' && $canwrite && $search_batch > 0) {
+	$eff = GETPOST('effective_date', 'alpha');
+	$auto = GETPOST('auto_apply', 'int') ? 1 : 0;
+	if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $eff)) {
+		setEventMessages('Date d\'application invalide (attendu AAAA-MM-JJ).', null, 'errors');
+	} else {
+		// Re-programmer = réarmer l'auto-application (efface l'horodatage precedent).
+		$db->query("UPDATE ".$P."mmifp_crawl_batch SET effective_date='".$db->escape($eff)."',
+			auto_apply=".$auto.", valid_year=".((int) substr($eff, 0, 4)).", auto_applied_at=NULL
+			WHERE rowid=".((int) $search_batch));
+		setEventMessages('Grille #'.$search_batch.' programmée le '.$eff.($auto ? ' (projection automatique activée)' : ' (projection manuelle)').'.', null, 'mesgs');
+	}
 }
 
 llxHeader('', 'Journal des prix fournisseur');
@@ -112,6 +128,35 @@ if ($search_batch > 0) {
 		print '<span class="opacitymedium">Tout est à jour — rien à projeter.</span>';
 	}
 	print '<br><br>';
+
+	// Programmation de la grille : date d'application + projection automatique le jour J
+	$bobj = null;
+	$rbo = $db->query("SELECT effective_date, auto_apply, auto_applied_at, grid_label FROM ".$P."mmifp_crawl_batch WHERE rowid=".((int) $search_batch));
+	if ($rbo) {
+		$bobj = $db->fetch_object($rbo);
+	}
+	if ($bobj) {
+		$effval = !empty($bobj->effective_date) ? substr($bobj->effective_date, 0, 10) : '';
+		print '<div class="div-table-responsive-no-min"><table class="border centpercent">';
+		print '<tr class="liste_titre"><td colspan="2">Programmation de la grille — '.dol_escape_htmltag($bobj->grid_label).'</td></tr>';
+		if (!empty($bobj->auto_applied_at)) {
+			print '<tr><td class="titlefield">Statut</td><td><span class="badge badge-status4 badge-status">appliquée automatiquement le '.dol_print_date($db->jdate($bobj->auto_applied_at), 'dayhour').'</span></td></tr>';
+		} elseif ($bobj->auto_apply) {
+			$future = ($effval !== '' && $effval > dol_print_date(dol_now(), '%Y-%m-%d'));
+			print '<tr><td class="titlefield">Statut</td><td><span class="badge badge-status1 badge-status">projection auto '.($future ? 'programmée le '.$effval : 'en attente du prochain cron').'</span></td></tr>';
+		} else {
+			print '<tr><td class="titlefield">Statut</td><td><span class="opacitymedium">projection manuelle</span></td></tr>';
+		}
+		if ($canwrite) {
+			print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'?search_batch='.((int) $search_batch).'">';
+			print '<input type="hidden" name="token" value="'.newToken().'"><input type="hidden" name="action" value="set_schedule">';
+			print '<tr><td>Date d\'application</td><td><input type="date" name="effective_date" value="'.dol_escape_htmltag($effval).'" class="width150"></td></tr>';
+			print '<tr><td>Projection automatique</td><td><label><input type="checkbox" name="auto_apply" value="1"'.($bobj->auto_apply ? ' checked' : '').'> appliquer automatiquement le jour de la date d\'application (lignes rapprochées, retouches manuelles protégées)</label></td></tr>';
+			print '<tr><td colspan="2" class="center"><input type="submit" class="button" value="Enregistrer la programmation"> <span class="opacitymedium small">re-programmer réarme l\'auto-application</span></td></tr>';
+			print '</form>';
+		}
+		print '</table></div><br><br>';
+	}
 }
 
 // ---------------------------------------------------------------------------

@@ -40,13 +40,16 @@ require_once __DIR__.'/../class/mmifp_ingestor.class.php';
 @ini_set('memory_limit', '4096M');
 
 if (empty($argv[1]) || empty($argv[2])) {
-	print "Usage: php ".$script_file." <CODE> <chemin_local.xlsx> [annee] [chemin_source_logique]\n";
+	print "Usage: php ".$script_file." <CODE> <chemin_local.xlsx> [date_application AAAA-MM-JJ] [chemin_source_logique]\n";
 	print "Codes disponibles : ".implode(', ', MMIFP_SupplierConfig::codes())."\n";
 	exit(1);
 }
 $code = strtoupper($argv[1]);
 $localPath = $argv[2];
-$validYear = !empty($argv[3]) ? (int) $argv[3] : (int) dol_print_date(dol_now(), '%Y');
+$effDate = !empty($argv[3]) ? $argv[3] : dol_print_date(dol_now(), '%Y-%m-%d');
+if (preg_match('/^\d{4}$/', $effDate)) {
+	$effDate .= '-01-01'; // compat : un millesime seul devient le 1er janvier
+}
 $sourcePath = !empty($argv[4]) ? $argv[4] : basename($localPath);
 
 $cfg = MMIFP_SupplierConfig::get($code);
@@ -66,10 +69,11 @@ if ($soc === null) {
 	print "Fournisseur introuvable (nom LIKE '".$like."').\n";
 	exit(1);
 }
-print "Fournisseur : ".$soc['nom']." (rowid=".$soc['fk_soc'].") | ".$code." | millesime ".$validYear."\n";
+print "Fournisseur : ".$soc['nom']." (rowid=".$soc['fk_soc'].") | ".$code." | date d'application ".$effDate."\n";
 
-// 2-4) Ingestion (lot + staging + negotiated_price) via le coeur partage CLI/web
-$r = MMIFP_Ingestor::ingestFile($db, $conf, $user, $cfg, $soc['fk_soc'], $soc['nom'], $localPath, $validYear, $sourcePath);
+// 2-4) Ingestion (lot + staging + negotiated_price) via le coeur partage CLI/web.
+// auto_apply reste a 0 en CLI (projection manuelle ou via mmifp_project.php).
+$r = MMIFP_Ingestor::ingestFile($db, $conf, $user, $cfg, $soc['fk_soc'], $soc['nom'], $localPath, $effDate, $sourcePath, 0);
 if (!empty($r['error'])) {
 	print "Echec ingestion : ".$r['error']."\n";
 	exit(1);

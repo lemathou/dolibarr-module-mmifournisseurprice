@@ -133,29 +133,37 @@ class MMIFP_Ingestor
 	 * @param  int    $fk_soc
 	 * @param  string $supplierNom
 	 * @param  string $filePath
-	 * @param  int    $validYear
+	 * @param  string $effectiveDate  Date d'application de la grille (YYYY-MM-DD) = provenance
 	 * @param  string $sourcePath
+	 * @param  int    $autoApply      1 = projeter automatiquement a effective_date (cron)
 	 * @return array  ['batch_id'=>int,'parsed'=>int,'inserted'=>int,'skipped'=>int,'neg'=>int,'with_ean'=>int,'error'=>string|null]
 	 */
-	public static function ingestFile($db, $conf, $user, array $cfg, $fk_soc, $supplierNom, $filePath, $validYear, $sourcePath)
+	public static function ingestFile($db, $conf, $user, array $cfg, $fk_soc, $supplierNom, $filePath, $effectiveDate, $sourcePath, $autoApply = 0)
 	{
 		$P = MAIN_DB_PREFIX;
 		$res = array('batch_id' => 0, 'parsed' => 0, 'inserted' => 0, 'skipped' => 0, 'neg' => 0, 'with_ean' => 0, 'error' => null);
+
+		$effectiveDate = substr((string) $effectiveDate, 0, 10);
+		if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $effectiveDate)) {
+			$effectiveDate = dol_print_date(dol_now(), '%Y-%m-%d'); // garde-fou : defaut aujourd'hui
+		}
+		$validYear = (int) substr($effectiveDate, 0, 4); // millesime derive (legacy)
+		$autoApply = $autoApply ? 1 : 0;
 
 		$parser = self::buildParser($cfg);
 		$meta = $parser->getMetadata();
 		$now = dol_now();
 		$nowdb = $db->idate($now);
 		$file_hash = sha1_file($filePath);
-		$gridLabel = $supplierNom.' tarif '.$validYear;
+		$gridLabel = $supplierNom.' grille '.$effectiveDate;
 
 		// Lot qualifie
 		$db->begin();
 		$sqlbatch = "INSERT INTO ".$P."mmifp_crawl_batch
-			(entity, datec, fk_soc, source_files, status, grid_kind, apply_mode, valid_year, grid_label, triggered_by)
+			(entity, datec, fk_soc, source_files, status, grid_kind, apply_mode, valid_year, effective_date, auto_apply, grid_label, triggered_by)
 			VALUES (".((int) $conf->entity).", '".$db->escape($nowdb)."', ".((int) $fk_soc).",
 			'".$db->escape(json_encode(array($sourcePath)))."', 'PARSING', 'ABSOLUTE', 'REPLACE_STALE',
-			".((int) $validYear).", '".$db->escape($gridLabel)."', ".((int) $user->id).")";
+			".((int) $validYear).", '".$db->escape($effectiveDate)."', ".$autoApply.", '".$db->escape($gridLabel)."', ".((int) $user->id).")";
 		if (!$db->query($sqlbatch)) {
 			$res['error'] = 'Creation lot : '.$db->lasterror();
 			$db->rollback();

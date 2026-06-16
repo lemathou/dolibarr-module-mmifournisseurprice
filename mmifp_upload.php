@@ -91,8 +91,12 @@ function mmifp_safe_temp_path($tempdir, $stored)
 // Etape 3 : validation -> ingestion + matching (redirection avant tout output)
 // ---------------------------------------------------------------------------
 if ($action == 'ingest' && $canwrite) {
-	$code   = strtoupper(GETPOST('code', 'aZ09'));
-	$year   = GETPOST('year', 'int') ? GETPOST('year', 'int') : (int) dol_print_date(dol_now(), '%Y');
+	$code    = strtoupper(GETPOST('code', 'aZ09'));
+	$effDate = GETPOST('effective_date', 'alpha');
+	if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $effDate)) {
+		$effDate = dol_print_date(dol_now(), '%Y-%m-%d');
+	}
+	$autoApply = GETPOST('auto_apply', 'int') ? 1 : 0;
 	$source = GETPOST('source', 'alphanohtml');
 	$stored = GETPOST('stored', 'alphanohtml');
 
@@ -114,7 +118,7 @@ if ($action == 'ingest' && $canwrite) {
 	@set_time_limit(0);
 	@ini_set('memory_limit', '2048M');
 	try {
-		$r = MMIFP_Ingestor::ingestFile($db, $conf, $user, $cfg, $soc['fk_soc'], $soc['nom'], $path, $year, ($source !== '' ? $source : basename($path)));
+		$r = MMIFP_Ingestor::ingestFile($db, $conf, $user, $cfg, $soc['fk_soc'], $soc['nom'], $path, $effDate, ($source !== '' ? $source : basename($path)), $autoApply);
 	} catch (\Throwable $e) {
 		setEventMessages('Echec du parsing : '.$e->getMessage(), null, 'errors');
 		header('Location: '.$_SERVER['PHP_SELF']);
@@ -126,16 +130,21 @@ if ($action == 'ingest' && $canwrite) {
 		exit;
 	}
 
-	// Matching dans la foulee
+	// Matching dans la foulee (la PROJECTION, elle, n'est jamais faite a l'import :
+	// elle est manuelle, ou automatique via le cron a la date d'application).
 	$matcher = new MMIFP_Matcher($db);
 	$mstats = $matcher->matchBatch($r['batch_id']);
 	$matched = (int) $mstats['EAN'] + (int) $mstats['REF_FOURN'] + (int) $mstats['SUPPLIER_REF'] + (int) $mstats['FUZZY_MATCH'];
 
 	@dol_delete_file($path); // le fichier temporaire a joue son role
-	dol_syslog('mmifp_upload: import '.$code.' lot #'.$r['batch_id'].' par user '.$user->id, LOG_INFO);
+	dol_syslog('mmifp_upload: import '.$code.' lot #'.$r['batch_id'].' (effet '.$effDate.', auto='.$autoApply.') par user '.$user->id, LOG_INFO);
 
-	setEventMessages('Import '.$soc['nom'].' (lot #'.$r['batch_id'].') : '.$r['inserted'].' ligne(s), '
-		.$r['neg'].' prix négocié(s), '.$matched.' rapproché(s)'.($mstats['AMBIGUOUS'] ? ', '.$mstats['AMBIGUOUS'].' à arbitrer' : '').'.', null, 'mesgs');
+	$msg = 'Import '.$soc['nom'].' (lot #'.$r['batch_id'].', application '.$effDate.') : '.$r['inserted'].' ligne(s), '
+		.$r['neg'].' prix négocié(s), '.$matched.' rapproché(s)'.($mstats['AMBIGUOUS'] ? ', '.$mstats['AMBIGUOUS'].' à arbitrer' : '').'. ';
+	$msg .= $autoApply
+		? 'Projection automatique programmée le '.$effDate.' (lignes rapprochées) — non appliquée pour l\'instant.'
+		: 'À projeter manuellement depuis le journal.';
+	setEventMessages($msg, null, 'mesgs');
 	header('Location: '.$journalurl.'?search_batch='.((int) $r['batch_id']));
 	exit;
 }
@@ -149,7 +158,11 @@ print load_fiche_titre('Importer un tarif fournisseur', '', 'object_product');
 $previewDone = false;
 if ($action == 'preview' && $canwrite) {
 	$code = strtoupper(GETPOST('code', 'aZ09'));
-	$year = GETPOST('year', 'int') ? GETPOST('year', 'int') : (int) dol_print_date(dol_now(), '%Y');
+	$effDate = GETPOST('effective_date', 'alpha');
+	if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $effDate)) {
+		$effDate = dol_print_date(dol_now(), '%Y-%m-%d');
+	}
+	$autoApply = GETPOST('auto_apply', 'int') ? 1 : 0;
 	$cfg = MMIFP_SupplierConfig::get($code);
 
 	$err = '';
@@ -190,7 +203,8 @@ if ($action == 'preview' && $canwrite) {
 		$socnom = $soc ? $soc['nom'] : '<span style="color:#c0392b;">fournisseur introuvable (societe_like '.dol_escape_htmltag(!empty($cfg['societe_like']) ? $cfg['societe_like'] : $code).')</span>';
 
 		print '<div class="div-table-responsive-no-min"><table class="border centpercent">';
-		print '<tr><td class="titlefield">Fournisseur</td><td>'.$socnom.' &nbsp; <span class="opacitymedium">('.dol_escape_htmltag($code).', millésime '.((int) $year).')</span></td></tr>';
+		print '<tr><td class="titlefield">Fournisseur</td><td>'.$socnom.' &nbsp; <span class="opacitymedium">('.dol_escape_htmltag($code).')</span></td></tr>';
+		print '<tr><td>Date d\'application</td><td><strong>'.dol_escape_htmltag($effDate).'</strong>'.($autoApply ? ' &nbsp; <span class="badge badge-status4 badge-status">projection auto le jour J</span>' : ' <span class="opacitymedium">(projection manuelle)</span>').'</td></tr>';
 		print '<tr><td>Fichier</td><td>'.dol_escape_htmltag($origname).' — '.dol_print_size($_FILES['tarif_file']['size']).'</td></tr>';
 		print '</table></div><br>';
 
@@ -229,7 +243,8 @@ if ($action == 'preview' && $canwrite) {
 		print '<input type="hidden" name="token" value="'.newToken().'">';
 		print '<input type="hidden" name="action" value="ingest">';
 		print '<input type="hidden" name="code" value="'.dol_escape_htmltag($code).'">';
-		print '<input type="hidden" name="year" value="'.((int) $year).'">';
+		print '<input type="hidden" name="effective_date" value="'.dol_escape_htmltag($effDate).'">';
+		print '<input type="hidden" name="auto_apply" value="'.($autoApply ? 1 : 0).'">';
 		print '<input type="hidden" name="source" value="'.dol_escape_htmltag($origname).'">';
 		print '<input type="hidden" name="stored" value="'.dol_escape_htmltag($stored).'">';
 		print '<input type="submit" class="button" value="Confirmer l\'import ('.((int) $pv['with_net']).' prix)"'.($soc ? '' : ' disabled title="fournisseur introuvable"').'>';
@@ -252,7 +267,8 @@ if (!$previewDone) {
 		print '<div class="div-table-responsive-no-min"><table class="border centpercent">';
 		print '<tr><td class="titlefield fieldrequired">Fournisseur</td><td>'.$form->selectarray('code', $codeoptions, GETPOST('code', 'aZ09'), 1, 0, 0, '', 0, 0, 0, '', 'maxwidth200').'';
 		print ' <span class="opacitymedium">codes pilotés par config</span></td></tr>';
-		print '<tr><td class="fieldrequired">Millésime</td><td><input type="text" name="year" value="'.((int) dol_print_date(dol_now(), '%Y')).'" class="width75"></td></tr>';
+		print '<tr><td class="fieldrequired">Date d\'application</td><td><input type="date" name="effective_date" value="'.dol_escape_htmltag(dol_print_date(dol_now(), '%Y-%m-%d')).'" class="width150"> <span class="opacitymedium">date d\'effet de la grille (= provenance ; remplace le millésime)</span></td></tr>';
+		print '<tr><td>Appliquer automatiquement</td><td><label><input type="checkbox" name="auto_apply" value="1"> Projeter automatiquement les prix le jour de la date d\'application (cron), sur les produits rapprochés.</label><br><span class="opacitymedium small">Permet d\'anticiper une hausse : la grille tombe toute seule le jour J. Les retouches manuelles sont protégées.</span></td></tr>';
 		print '<tr><td class="fieldrequired">Fichier tarif</td><td><input type="file" name="tarif_file" accept=".xlsx,.xls,.xlsm,.pdf"></td></tr>';
 		print '</table></div><br>';
 		print '<div class="center"><input type="submit" class="button" value="Analyser le fichier"></div>';
