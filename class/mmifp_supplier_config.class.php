@@ -140,6 +140,28 @@ class MMIFP_SupplierConfig
 				),
 			),
 
+			'CF GROUP' => array(
+				'parser_name'             => 'cfgroup_xlsx',
+				'supplier_code'           => 'CFGROUP',
+				'societe_like'            => 'CF GROUP%',
+				'supports_regex'          => '/cf.?group|conditions.*commerciales|dercya/i',
+				'sheet'                   => array('mode' => 'title', 'title' => 'prix net'),
+				'section_carry'           => true,
+				'skip_zero_price'         => true,
+				'discount_category_field' => null,
+				'fields' => array(
+					'ref'        => array(array('equals' => 'REF')),
+					'net'        => array(array('has' => array('PRIX NET'))),
+					'catalog'    => array(array('has' => array('TARIF'), 'not' => array('NET'))),
+					'remise'     => array(array('equals' => 'REMISE')),
+					'label'      => array(array('has' => array('LIBELLE'))),
+					'ean'        => array(array('has' => array('BARRE'))),
+					'weight'     => array(array('has' => array('POIDS'))),
+					'transport'  => array(array('has' => array('PORT'))),
+					'ref_equiv'  => array(array('has' => array('EQUIVALENTE'))),
+				),
+			),
+
 			'POOLSTAR' => array(
 				'parser_name'             => 'poolstar_xlsx',
 				'supplier_code'           => 'POOLSTAR',

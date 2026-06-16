@@ -369,7 +369,22 @@ class MMIFP_GenericXlsxParser implements MMIFP_SupplierParser
 	private function cellAt($ws, $col, $row)
 	{
 		$letter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($col);
-		return trim((string) $ws->getCell($letter.$row)->getValue());
+		$cell = $ws->getCell($letter.$row);
+		// Cellule en formule : on prend la valeur calculee MISE EN CACHE dans le
+		// fichier (sans recalcul, robuste aux VLOOKUP cross-feuilles). A defaut,
+		// tentative de calcul ; sinon la formule brute (rejetee par num()).
+		if ($cell->isFormula()) {
+			$v = $cell->getOldCalculatedValue();
+			if ($v === null || $v === '') {
+				try {
+					$v = $cell->getCalculatedValue();
+				} catch (\Throwable $e) {
+					$v = $cell->getValue();
+				}
+			}
+			return trim((string) $v);
+		}
+		return trim((string) $cell->getValue());
 	}
 
 	/**
