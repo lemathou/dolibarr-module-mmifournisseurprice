@@ -1,0 +1,146 @@
+<?php
+/* Copyright (C) 2026 Mathieu Moulin <mathieu@iprospective.fr>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * \file    class/mmifp_supplier_config.class.php
+ * \ingroup mmifournisseurprice
+ * \brief   Registre des configs fournisseurs pour le parser XLSX generique (RM1800).
+ *
+ * Chaque config decrit comment lire le fichier d'un fournisseur de la famille
+ * "net par ligne" (MMIFP_GenericXlsxParser) : selection de feuille, mapping des
+ * colonnes par mots-cles, report de sections, categorie de remise. Ajouter un
+ * fournisseur de cette famille = ajouter une entree ici (zero code).
+ *
+ * Format d'une config :
+ *   'parser_name'              => identifiant du parser (trace dans le staging)
+ *   'supplier_code'            => code court fournisseur
+ *   'sheet'                    => array('mode'=>'first'|'all'|'title', 'title'=>'...')
+ *   'section_carry'            => bool (lignes ref-seule = sous-titres reportes)
+ *   'carry_fields'             => array de champs qui se propagent vers le bas
+ *   'discount_category_field'  => champ servant de cle de remise (ou null)
+ *   'fields'                   => map champ => regles d'en-tete. Champs reconnus :
+ *       ref, net, catalog, remise, ean, label (coeur) ; eco, weight/weight_net,
+ *       weight_gross, customs (proprietes dediees) ; tout autre => attributs.
+ *       Regle : array('equals'=>'X') ou array('has'=>array(...),'not'=>array(...)).
+ *       Plusieurs regles par champ = OU logique.
+ */
+
+class MMIFP_SupplierConfig
+{
+	/**
+	 * Retourne la config d'un fournisseur (code en majuscules), ou null si absente.
+	 *
+	 * @param  string $supplierCode
+	 * @return array|null
+	 */
+	public static function get($supplierCode)
+	{
+		$all = self::all();
+		$key = strtoupper(trim($supplierCode));
+		return isset($all[$key]) ? $all[$key] : null;
+	}
+
+	/**
+	 * Liste des codes fournisseurs pilotes par config.
+	 *
+	 * @return array
+	 */
+	public static function codes()
+	{
+		return array_keys(self::all());
+	}
+
+	/**
+	 * Toutes les configs connues.
+	 *
+	 * @return array<string,array>
+	 */
+	public static function all()
+	{
+		return array(
+			'ACWA' => array(
+				'parser_name'             => 'acwa_xlsx',
+				'supplier_code'           => 'ACWA',
+				'societe_like'            => 'ACWA%',
+				'supports_regex'          => '/acwa|grilletarifaire|bio.?pool/i',
+				'sheet'                   => array('mode' => 'first'),
+				'section_carry'           => false,
+				'discount_category_field' => 'fam_code',
+				'fields' => array(
+					'ref'            => array(array('has' => array('CODE ARTICLE'), 'not' => array('VOTRE'))),
+					'net'            => array(array('has' => array('PRIX NET'))),
+					'catalog'        => array(array('has' => array('PRIX PUBLIC'))),
+					'remise'         => array(array('equals' => 'REMISE')),
+					'label'          => array(array('has' => array('DESIGNATION'))),
+					'ean'            => array(array('has' => array('EAN'), 'not' => array('SPECIFIQUE'))),
+					'fam_code'       => array(array('equals' => 'CODE')),
+					'fam_label'      => array(array('has' => array('FAMILLE TARIFAIRE'))),
+					'marque'         => array(array('equals' => 'MARQUE')),
+					'grande_famille' => array(array('has' => array('GRANDE FAMILLE'))),
+					'weight'         => array(array('has' => array('POIDS'))),
+					'customs'        => array(array('has' => array('HS CODE'))),
+					'date_debut'     => array(array('has' => array('DATE DEBUT'))),
+					'date_fin'       => array(array('has' => array('DATE DE FIN'))),
+				),
+			),
+
+			'APF' => array(
+				'parser_name'             => 'apf_xlsx',
+				'supplier_code'           => 'APF',
+				'societe_like'            => 'APF%',
+				'supports_regex'          => '/apf|pool.?design/i',
+				'sheet'                   => array('mode' => 'first'),
+				'section_carry'           => false,
+				'discount_category_field' => 'fam_code',
+				'fields' => array(
+					'ref'            => array(array('has' => array('REFERENCE'))),
+					'net'            => array(array('has' => array('PRIX REMISE'))),
+					'catalog'        => array(array('has' => array('PRIX PUBLIC'))),
+					'remise'         => array(array('equals' => 'REMISE')),
+					'label'          => array(array('has' => array('DESIGNATION'))),
+					'fam_code'       => array(array('has' => array('CODE FAMILLE'))),
+					'grande_famille' => array(array('has' => array('CENTRALISATRICE'))),
+					'fam_label'      => array(array('equals' => 'FAMILLE')),
+					'weight_gross'   => array(array('has' => array('POIDS BRUT'))),
+					'weight_net'     => array(array('has' => array('POIDS NET'))),
+					'unite'          => array(array('equals' => 'UNITE')),
+				),
+			),
+
+			'POOLSTAR' => array(
+				'parser_name'             => 'poolstar_xlsx',
+				'supplier_code'           => 'POOLSTAR',
+				'societe_like'            => 'POOLSTAR%',
+				'supports_regex'          => '/poolstar|tarif.*general/i',
+				'sheet'                   => array('mode' => 'title', 'title' => 'TARIF'),
+				'section_carry'           => true,
+				'carry_fields'            => array('fam_remise'),
+				'discount_category_field' => null,
+				'fields' => array(
+					'ref'           => array(array('has' => array('REFERENCE'))),
+					'catalog'       => array(array('has' => array('TARIF', 'HT'), 'not' => array('TTC'))),
+					'remise'        => array(array('has' => array('REMISE', '2026'), 'not' => array('QUANT', '2025'))),
+					'ean'           => array(array('has' => array('EAN'))),
+					'label'         => array(array('has' => array('DESIGNATION'))),
+					'eco'           => array(array('has' => array('DEEE'))),
+					'fam_remise'    => array(array('has' => array('FAMILLE', 'REMISE'))),
+					'fam_transport' => array(array('has' => array('FAMILLE', 'TRANSPORT'))),
+				),
+			),
+		);
+	}
+}

@@ -17,57 +17,69 @@
  */
 
 /**
- * \file    scripts/mmifp_ingest_acwa.php
+ * \file    scripts/mmifp_ingest.php
  * \ingroup mmifournisseurprice
- * \brief   Ingestion d'un catalogue ACWA (XLSX net direct) vers le staging (RM1800).
+ * \brief   Ingestion generique (config-driven) d'un tarif "net par ligne" (RM1800).
  *
- * Modele "net direct" (NEGOTIATED) : en plus du staging, peuple
- * llx_mmifp_negotiated_price (ref_fourn -> prix net) qui est la source canonique
- * du net pour le moteur de pricing. Ensuite mmifp_apply_pricing reprend ce net.
+ * Pilote par MMIFP_SupplierConfig : un seul script pour tous les fournisseurs de
+ * la famille net-par-ligne (ACWA, APF, POOLSTAR...). Peuple le staging ET
+ * llx_mmifp_negotiated_price (le net devient prix negocie canonique), si bien que
+ * mmifp_apply_pricing resout tout en NEGOTIATED.
  *
  * Usage : depuis ce repertoire (scripts/) :
- *   php mmifp_ingest_acwa.php <chemin_local.xlsx> [annee] [chemin_source_logique]
+ *   php mmifp_ingest.php <CODE_FOURNISSEUR> <chemin_local.xlsx> [annee] [chemin_source_logique]
+ *   ex.  php mmifp_ingest.php ACWA /chemin/ACWA.xlsx 2026
  */
 
 $script_file = basename(__FILE__);
 
 require_once __DIR__.'/../master_load.inc.php';
-require_once __DIR__.'/../class/mmifp_parser_acwa_xlsx.class.php';
+require_once __DIR__.'/../class/mmifp_generic_xlsx_parser.class.php';
+require_once __DIR__.'/../class/mmifp_supplier_config.class.php';
 
-@ini_set('memory_limit', '1024M');
+@ini_set('memory_limit', '4096M');
 
-if (empty($argv[1])) {
-	print "Usage: php ".$script_file." <chemin_local.xlsx> [annee] [chemin_source_logique]\n";
+if (empty($argv[1]) || empty($argv[2])) {
+	print "Usage: php ".$script_file." <CODE> <chemin_local.xlsx> [annee] [chemin_source_logique]\n";
+	print "Codes disponibles : ".implode(', ', MMIFP_SupplierConfig::codes())."\n";
 	exit(1);
 }
-$localPath = $argv[1];
-$validYear = !empty($argv[2]) ? (int) $argv[2] : (int) dol_print_date(dol_now(), '%Y');
-$sourcePath = !empty($argv[3]) ? $argv[3] : basename($localPath);
+$code = strtoupper($argv[1]);
+$localPath = $argv[2];
+$validYear = !empty($argv[3]) ? (int) $argv[3] : (int) dol_print_date(dol_now(), '%Y');
+$sourcePath = !empty($argv[4]) ? $argv[4] : basename($localPath);
+$P = MAIN_DB_PREFIX;
+
+$cfg = MMIFP_SupplierConfig::get($code);
+if ($cfg === null) {
+	print "Aucune config pour '".$code."'. Disponibles : ".implode(', ', MMIFP_SupplierConfig::codes())."\n";
+	exit(1);
+}
 if (!is_readable($localPath)) {
 	print "Fichier introuvable ou illisible : ".$localPath."\n";
 	exit(1);
 }
 
-$parser = new MMIFPParserAcwaXlsx();
+$parser = new MMIFP_GenericXlsxParser($cfg);
 $meta = $parser->getMetadata();
-$P = MAIN_DB_PREFIX;
 
-// 1) Resolution du fournisseur ACWA
+// 1) Resolution du fournisseur
+$like = !empty($cfg['societe_like']) ? $cfg['societe_like'] : ($code.'%');
 $sqlsoc = "SELECT rowid, nom FROM ".$P."societe
 	WHERE fournisseur = 1 AND entity IN (".getEntity('societe').")
-	AND nom LIKE 'ACWA%' ORDER BY rowid LIMIT 1";
+	AND nom LIKE '".$db->escape($like)."' ORDER BY rowid LIMIT 1";
 $ressoc = $db->query($sqlsoc);
 if (!$ressoc || !($objsoc = $db->fetch_object($ressoc))) {
-	print "Fournisseur ACWA introuvable dans llx_societe.\n";
+	print "Fournisseur introuvable (nom LIKE '".$like."').\n";
 	exit(1);
 }
 $fk_soc = (int) $objsoc->rowid;
-print "Fournisseur : ".$objsoc->nom." (rowid=".$fk_soc.") | millesime ".$validYear."\n";
+print "Fournisseur : ".$objsoc->nom." (rowid=".$fk_soc.") | ".$code." | millesime ".$validYear."\n";
 
 $now = dol_now();
 $nowdb = $db->idate($now);
 $file_hash = sha1_file($localPath);
-$triggered_by = 1;
+$gridLabel = $objsoc->nom.' tarif '.$validYear;
 
 // 2) Creation du lot qualifie (ABSOLUTE / REPLACE_STALE)
 $db->begin();
@@ -75,7 +87,7 @@ $sqlbatch = "INSERT INTO ".$P."mmifp_crawl_batch
 	(entity, datec, fk_soc, source_files, status, grid_kind, apply_mode, valid_year, grid_label, triggered_by)
 	VALUES (".((int) $conf->entity).", '".$db->escape($nowdb)."', ".$fk_soc.",
 	'".$db->escape(json_encode(array($sourcePath)))."', 'PARSING', 'ABSOLUTE', 'REPLACE_STALE',
-	".$validYear.", '".$db->escape('ACWA offre '.$validYear)."', ".$triggered_by.")";
+	".$validYear.", '".$db->escape($gridLabel)."', 1)";
 if (!$db->query($sqlbatch)) {
 	print "Echec creation batch : ".$db->lasterror()."\n";
 	$db->rollback();
@@ -117,6 +129,8 @@ foreach ($parser->parse($localPath) as $item) {
 		'discount_pct'      => sqlnum($item->discount_pct),
 		'discount_category' => sqlstr($db, $item->discount_category),
 		'weight_net_kg'     => sqlnum($item->weight_net_kg),
+		'weight_gross_kg'   => sqlnum($item->weight_gross_kg),
+		'deee_amount'       => sqlnum($item->deee_amount),
 		'customs_code'      => sqlstr($db, $item->customs_code),
 		'attributes_json'   => sqlstr($db, is_null($item->attributes) ? null : json_encode($item->attributes, JSON_UNESCAPED_UNICODE)),
 		'raw_blob'          => sqlstr($db, is_null($item->raw_blob) ? null : json_encode($item->raw_blob, JSON_UNESCAPED_UNICODE)),
@@ -133,7 +147,7 @@ foreach ($parser->parse($localPath) as $item) {
 		continue;
 	}
 	if ($db->affected_rows($resql) <= 0) {
-		$nb_skipped++; // doublon
+		$nb_skipped++;
 		continue;
 	}
 	$nb_inserted++;
@@ -141,7 +155,6 @@ foreach ($parser->parse($localPath) as $item) {
 		$nb_with_ean++;
 	}
 
-	// Net direct -> prix negocie canonique (upsert sur cle fk_soc+valid_year+ref_fourn)
 	if (!is_null($item->price_net_ht) && $item->ref_fourn !== null && $item->ref_fourn !== '') {
 		$sqlneg = "INSERT INTO ".$P."mmifp_negotiated_price
 			(entity, datec, fk_soc, supplier_code, valid_year, ref_fourn, code_famille,
