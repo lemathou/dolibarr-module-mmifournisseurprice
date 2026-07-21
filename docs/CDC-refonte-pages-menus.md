@@ -207,3 +207,34 @@ manuelles** : si le prix vif a divergé de ce que l'outil a écrit, le cron saut
 
 Hors-scope de ce CDC (déjà au backlog RM1800) : rationalisation millésime FLUIDRA,
 hausses ASCOMAT/NEXTPOOL/SCP, autres PDF, réconciliation fournisseurs ACWA/FILTRINOV.
+
+---
+
+## T7 — Correctifs d'audit (2026-07-21) — **à faire**
+
+Voir `docs/AUDIT-2026-07-21.md` pour le détail vérifié de chaque constat et l'ordre de
+correction. Résumé du périmètre : veto d'antériorité REPLACE_STALE, `$policy` obligatoire,
+`SUPPLIER_REF` scopé au fournisseur, `num()` qui échoue au lieu de dégrader, migration de
+schéma, CSRF, clé de provenance unique, cohérence des compteurs.
+
+**Ne pas réactiver le module en prod avant C1 + C3** (migration de schéma absente ; le cron
+clôturerait un lot partiellement rapproché).
+
+## T8 — Documentation utilisateur & aide interactive — **à cadrer**
+
+Demandé par Yann le 2026-07-21. Objectif : que l'outil soit utilisable sans accompagnement.
+
+Pistes à arbitrer avec lui avant de coder :
+- **Aide contextuelle in-app** : bulles Dolibarr (`$form->textwithpicto`) sur les notions
+  métier non évidentes — date d'application vs millésime, REPLACE_STALE, « retouche manuelle
+  protégée », familles de remise, statuts de couverture (À jour / Obsolète / À projeter /
+  Non rapproché / À arbitrer).
+- **Guide de la page d'import** : rappeler la chaîne (aperçu → validation → rapprochement →
+  projection) et ce que chaque étape écrit ou n'écrit pas.
+- **Mode opératoire par fournisseur** : où trouver le fichier, quel archétype de grille
+  (net direct / catalogue×remise / hausse seule / PDF), quels pièges connus.
+- **Support** : page d'aide dédiée dans le module, ou documentation Nextcloud liée depuis
+  l'UI, ou les deux.
+
+Dépendance : à rédiger **après** T7, sinon la documentation décrirait un comportement qui va
+changer (notamment la projection et les garde-fous).
