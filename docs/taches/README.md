@@ -6,6 +6,10 @@ les fiches ici sont le suivi.
 
 **Statuts** : `À faire` · `En cours` · `Fait` · `Bloqué` · `Abandonné`
 
+📋 **[SUIVI-CDC.md](SUIVI-CDC.md)** — où en est **chaque exigence** du CDC et de la spec, et
+**comment ça a été vérifié**. À tenir à jour en même temps que les fiches : un ticket passé à
+`Fait` sans preuve de vérification est ce qui a fait passer T6 pour terminé à tort.
+
 **Convention** : quand une tâche est terminée, passer le statut à `Fait`, dater, et noter dans
 le Journal le commit et **comment ça a été vérifié** (pas seulement « fait »).
 

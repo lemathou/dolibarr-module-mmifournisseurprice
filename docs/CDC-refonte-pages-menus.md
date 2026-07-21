@@ -4,10 +4,18 @@ Module `mmifournisseurprice` (Dolibarr v19.0-mmi). Objectif : rendre l'outil
 « Tarifs Fournisseur » navigable et opérationnel (accueil de pilotage, import
 guidé, filtres), sans toucher au moteur d'ingestion déjà en place.
 
-**Statut au 2026-06-16** : T0 ✅ · T1 ✅ · T2 ✅ · T3 ✅ · T4 ✅ (gamme différée, sans source) ·
-T5 ✅ (déjà présent, vérifié) · T6 ✅ (provenance par date + cron auto). Implémenté sur la
-branche `1800-supplier-prices-import`, testé en dev (compte karl). Reste : pousser, rafraîchir
-`llx_menu` + réactiver le module (cron) en prod, valider l'UX.
+**Statut au 2026-07-21** — révisé après l'audit du 21/07. Le suivi détaillé, ticket par
+ticket avec les preuves, est dans **`docs/taches/SUIVI-CDC.md`** ; ce fichier reste la
+spécification, pas le tableau de bord.
+
+T0 ✅ · T1 ✅ · T2 ✅ · **T3 ⚠️** (livré ; le critère PDF n'a été vérifié que le 21/07, et il a
+révélé un défaut corrigé par `2e0ac42`) · **T4 ⚠️** (2 axes de rubrique sur 3 : la gamme
+manque) · T5 ✅ · **T6 ⚠️** (livré, mais les critères d'acceptation étaient **sur-déclarés** :
+le garde-fou ne tenait que sur le chemin cron et le veto d'antériorité n'existait pas —
+corrigé le 21/07 par `1577c60`).
+
+⚠️ **Ne pas mettre en production** avant C1 et C3 du suivi (migration de schéma absente ; le
+cron clôturerait un lot partiellement rapproché).
 
 Décisions produit (validées Yann, 2026-06-16) :
 - **Import** : aperçu (parse → échantillon + compteurs) **puis** validation avant écriture.
@@ -195,8 +203,20 @@ manuelles** : si le prix vif a divergé de ce que l'outil a écrit, le cron saut
 
 **Déploiement** : réactiver le module en prod pour enregistrer le job cron (comme le menu).
 
-**Critères d'acceptation** : ✅ application fraîche (grille plus récente) ; ✅ idempotence
-(même date → saute) ; ✅ garde-fou (prix divergé intact + signalé) ; ✅ run unique.
+**Critères d'acceptation** — révisés au 2026-07-21, la première évaluation était trop
+généreuse :
+- ✅ application fraîche (grille plus récente)
+- ✅ idempotence (même date → saute)
+- ⚠️→✅ garde-fou (prix divergé intact + signalé) : **ne tenait que sur le chemin cron**. La
+  fiche de revue unitaire le contournait entièrement (`$policy` omise), et le court-circuit
+  par empreinte ne consultait jamais le prix réel. Corrigé le 21/07 (`1577c60`).
+- ✅ run unique — mais `auto_applied_at` est posé même en cas d'erreur ou de lot
+  partiellement rapproché (tâche C3, non corrigée).
+- ❌ **manquant à l'origine** : « une grille plus ancienne ne doit pas écraser une plus
+  récente ». Ce cas n'avait jamais été testé, et il était cassé. Corrigé le 21/07.
+
+**Leçon** : les deux tests joués ne vérifiaient que des cas devant réussir. Un garde-fou se
+teste en vérifiant qu'il **refuse**.
 
 ## Découpage / séquencement conseillé
 
