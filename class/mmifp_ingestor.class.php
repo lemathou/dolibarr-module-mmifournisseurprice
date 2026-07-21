@@ -95,6 +95,7 @@ class MMIFP_Ingestor
 			'with_net' => 0,
 			'with_ean' => 0,
 			'skipped'  => 0,
+			'rejected' => array(),
 			'sample'   => array(),
 		);
 		foreach ($parser->parse($filePath) as $item) {
@@ -119,6 +120,12 @@ class MMIFP_Ingestor
 				);
 			}
 		}
+		// Lignes ecartees faute de valeur exploitable (cellule prix illisible, remise
+		// absente chez un fournisseur dont le net en depend). Remontees telles quelles :
+		// une anomalie de tarif doit se voir AVANT la validation, pas se deviner apres.
+		if (method_exists($parser, 'rejectedLines')) {
+			$out['rejected'] = $parser->rejectedLines();
+		}
 		return $out;
 	}
 
@@ -141,7 +148,8 @@ class MMIFP_Ingestor
 	public static function ingestFile($db, $conf, $user, array $cfg, $fk_soc, $supplierNom, $filePath, $effectiveDate, $sourcePath, $autoApply = 0)
 	{
 		$P = MAIN_DB_PREFIX;
-		$res = array('batch_id' => 0, 'parsed' => 0, 'inserted' => 0, 'skipped' => 0, 'neg' => 0, 'with_ean' => 0, 'error' => null);
+		$res = array('batch_id' => 0, 'parsed' => 0, 'inserted' => 0, 'skipped' => 0, 'neg' => 0,
+			'with_ean' => 0, 'rejected' => array(), 'error' => null);
 
 		$effectiveDate = substr((string) $effectiveDate, 0, 10);
 		if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $effectiveDate)) {
@@ -236,8 +244,23 @@ class MMIFP_Ingestor
 		}
 		$db->commit();
 
+		// Lignes ecartees faute de valeur exploitable : conservees dans le log du lot pour
+		// que la trace survive a l'import (l'apercu, lui, les montre avant validation).
+		$logSql = '';
+		if (method_exists($parser, 'rejectedLines')) {
+			$res['rejected'] = $parser->rejectedLines();
+			if (!empty($res['rejected'])) {
+				$lignes = array(count($res['rejected']).' ligne(s) écartée(s) faute de valeur exploitable :');
+				foreach ($res['rejected'] as $rj) {
+					$lignes[] = ' - ligne '.$rj['line'].' ('.$rj['ref'].') : '.$rj['reason'];
+				}
+				$logSql = ", log = ".self::sqlstr($db, implode("\n", $lignes));
+			}
+		}
+
 		$db->query("UPDATE ".$P."mmifp_crawl_batch
-			SET status = 'PARSED', nb_items_parsed = ".((int) $res['parsed'])." WHERE rowid = ".$batch_id);
+			SET status = 'PARSED', nb_items_parsed = ".((int) $res['parsed']).$logSql."
+			WHERE rowid = ".$batch_id);
 
 		return $res;
 	}

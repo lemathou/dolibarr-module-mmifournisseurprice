@@ -214,7 +214,28 @@ if ($action == 'preview' && $canwrite) {
 			array('Avec prix net', $pv['with_net'], '#e8f6e8'),
 			array('Avec EAN', $pv['with_ean'], '#f6f6f6'),
 		);
-		print '<div class="div-table-responsive-no-min"><table class="border centpercent"><tr class="liste_titre"><td colspan="3">Aperçu — aucune écriture en base à ce stade</td></tr><tr>';
+		$nbRejets = empty($pv['rejected']) ? 0 : count($pv['rejected']);
+		if ($nbRejets) {
+			$cells[] = array('Écartées', $nbRejets, '#ffecec');
+		}
+		if ($nbRejets) {
+			print '<div class="warning" style="margin-bottom:8px;">';
+			print '<b>'.$nbRejets.' ligne(s) écartée(s)</b> : le fichier contient des cellules de prix ou de remise '
+				.'inexploitables. Ces lignes ne seront pas importées — un prix incertain vaut mieux absent '
+				.'qu\'estimé au tarif catalogue.<br>';
+			print '<table class="noborder centpercent" style="margin-top:6px;">';
+			print '<tr class="liste_titre"><td>Ligne</td><td>Réf.</td><td>Motif</td></tr>';
+			foreach (array_slice($pv['rejected'], 0, 25) as $rj) {
+				print '<tr class="oddeven"><td>'.((int) $rj['line']).'</td><td>'
+					.dol_escape_htmltag($rj['ref']).'</td><td>'.dol_escape_htmltag($rj['reason']).'</td></tr>';
+			}
+			print '</table>';
+			if ($nbRejets > 25) {
+				print '<span class="opacitymedium small">… et '.($nbRejets - 25).' autre(s).</span>';
+			}
+			print '</div>';
+		}
+		print '<div class="div-table-responsive-no-min"><table class="border centpercent"><tr class="liste_titre"><td colspan="'.count($cells).'">Aperçu — aucune écriture en base à ce stade</td></tr><tr>';
 		foreach ($cells as $c) {
 			print '<td class="center" style="background:'.$c[2].';"><span class="opacitymedium small">'.$c[0].'</span><br><span style="font-size:1.4em;">'.((int) $c[1]).'</span></td>';
 		}

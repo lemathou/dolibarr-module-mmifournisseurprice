@@ -86,5 +86,15 @@ print "Lignes inserees     : ".$r['inserted']."\n";
 print "Doublons/ignorees   : ".$r['skipped']."\n";
 print "Prix negocies poses : ".$r['neg']."\n";
 print "  dont avec EAN     : ".$r['with_ean']."\n";
+if (!empty($r['rejected'])) {
+	print "\n!! ".count($r['rejected'])." ligne(s) ECARTEE(S) faute de valeur exploitable :\n";
+	foreach (array_slice($r['rejected'], 0, 20) as $rj) {
+		print "   ligne ".$rj['line']." (".$rj['ref'].") : ".$rj['reason']."\n";
+	}
+	if (count($r['rejected']) > 20) {
+		print "   ... et ".(count($r['rejected']) - 20)." autre(s), voir le log du lot.\n";
+	}
+	print "\n";
+}
 print "Batch #".$r['batch_id']." -> PARSED\n";
 exit(0);

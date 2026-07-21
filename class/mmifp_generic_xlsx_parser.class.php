@@ -40,6 +40,23 @@ class MMIFP_GenericXlsxParser implements MMIFP_SupplierParser
 	/** @var array Config fournisseur (voir MMIFP_SupplierConfig). */
 	private $cfg;
 
+	/**
+	 * @var array Lignes rejetees faute de valeur exploitable, pour restitution a
+	 *            l'operateur : array('line'=>int, 'ref'=>string, 'reason'=>string).
+	 *            Une cellule prix illisible ne doit jamais passer inapercue.
+	 */
+	private $rejected = array();
+
+	/**
+	 * Lignes rejetees lors du dernier parse().
+	 *
+	 * @return array
+	 */
+	public function rejectedLines()
+	{
+		return $this->rejected;
+	}
+
 	/** Champs "coeur" geres specifiquement ; tout autre champ mappe va en attributs. */
 	private static $coreFields = array('ref', 'net', 'catalog', 'remise', 'ean', 'label');
 
@@ -109,6 +126,7 @@ class MMIFP_GenericXlsxParser implements MMIFP_SupplierParser
 	public function parse($filePath)
 	{
 		$this->ensureSpreadsheetLoaded();
+		$this->rejected = array();
 
 		$reader = \PhpOffice\PhpSpreadsheet\IOFactory::createReaderForFile($filePath);
 		$reader->setReadDataOnly(true);
@@ -183,12 +201,63 @@ class MMIFP_GenericXlsxParser implements MMIFP_SupplierParser
 				}
 			}
 
-			$catalog = isset($cols['catalog']) ? $this->num($this->cellAt($ws, $cols['catalog'], $r)) : null;
-			$remise = isset($cols['remise']) ? $this->num($this->cellAt($ws, $cols['remise'], $r)) : null;
+			$catalog = isset($cols['catalog']) ? self::num($this->cellAt($ws, $cols['catalog'], $r)) : null;
+			$remise = isset($cols['remise']) ? self::num($this->cellAt($ws, $cols['remise'], $r)) : null;
+			$netCol = isset($cols['net']) ? self::num($this->cellAt($ws, $cols['net'], $r)) : null;
+
+			// Vocabulaire fournisseur : "NET" dans une colonne remise signifie "pas de
+			// remise", pas une valeur illisible (ex. lignes de frais chez JM).
+			if ($remise === false && isset($cols['remise'])) {
+				$mot = strtoupper(trim((string) $this->cellAt($ws, $cols['remise'], $r)));
+				if ($mot === 'NET' || $mot === 'NETS') {
+					$remise = 0.0;
+				}
+			}
+
+			// Une ligne ne peut etre "rejetee pour prix illisible" que si elle portait
+			// vraiment un prix : sinon c'est un en-tete repete ou un separateur de section
+			// (frequents chez JM), et le signaler noierait les vraies anomalies.
+			$aUnPrixLisible = is_float($catalog) || is_float($netCol);
+
+			// Cellule prix/remise renseignee mais illisible (#N/A, texte...) : on REJETTE la
+			// ligne au lieu de degrader. Auparavant num() rendait null dans ce cas, la remise
+			// etait tenue pour absente et le prix CATALOGUE partait comme prix net -- soit une
+			// surevaluation silencieuse du prix d'achat.
+			if ($aUnPrixLisible && ($catalog === false || $remise === false || $netCol === false)) {
+				$champs = array();
+				if ($catalog === false) { $champs[] = 'catalogue'; }
+				if ($remise === false)  { $champs[] = 'remise'; }
+				if ($netCol === false)  { $champs[] = 'net'; }
+				$this->rejected[] = array(
+					'line'   => $r,
+					'ref'    => $ref,
+					'reason' => 'valeur illisible en colonne '.implode(' + ', $champs),
+				);
+				continue;
+			}
+
+			// Fournisseur "catalogue x remise" (aucune colonne net) : sans remise, le net
+			// n'est pas calculable. Retomber sur le catalogue reviendrait a facturer le
+			// prix public en prix d'achat -- silencieusement, et de plusieurs centaines
+			// d'euros sur du gros materiel. On rejette et on le signale.
+			if (!isset($cols['net']) && $remise === null && $catalog !== null && $ref !== '') {
+				$this->rejected[] = array(
+					'line'   => $r,
+					'ref'    => $ref,
+					'reason' => 'remise absente alors que le prix net en depend (pas de colonne net chez ce fournisseur)',
+				);
+				continue;
+			}
+
+			// Illisible non rejete (ligne sans prix exploitable) : on neutralise pour ne
+			// jamais laisser un false se propager dans l'arithmetique.
+			if ($catalog === false) { $catalog = null; }
+			if ($remise === false)  { $remise = null; }
+			if ($netCol === false)  { $netCol = null; }
+
 			if ($remise !== null && $remise > 1) {
 				$remise = $remise / 100;
 			}
-			$netCol = isset($cols['net']) ? $this->num($this->cellAt($ws, $cols['net'], $r)) : null;
 
 			// Resolution uniforme du net : colonne net, sinon tarif x (1 - remise), sinon tarif.
 			if ($netCol !== null) {
@@ -393,18 +462,52 @@ class MMIFP_GenericXlsxParser implements MMIFP_SupplierParser
 	 * Tolere virgule decimale, espaces (milliers) et symbole euro.
 	 *
 	 * @param  string $v
-	 * @return float|null
+	 * @return float|null|false  float = valeur lue ; null = cellule vide ;
+	 *                           FALSE = cellule NON VIDE mais illisible (a signaler)
 	 */
-	private function num($v)
+	public static function num($v)
 	{
-		if ($v === '' || $v === null) {
+		if ($v === null) {
 			return null;
 		}
-		$v = str_replace(array(' ', "\xc2\xa0", '€'), '', (string) $v);
-		$v = str_replace(',', '.', $v);
+		$v = trim((string) $v);
+		if ($v === '') {
+			return null;
+		}
+
+		// Espaces de toutes natures (dont l'insecable U+00A0 et l'insecable etroit U+202F,
+		// separateur de milliers d'Excel FR recent), symboles monetaires, pourcentage.
+		$v = str_replace(
+			array("\xc2\xa0", "\xe2\x80\xaf", "\xe2\x80\xaf", ' ', "\t", '€', '$', '£', 'EUR', 'eur', '%'),
+			'',
+			$v
+		);
+		if ($v === '') {
+			return null;
+		}
+
+		// Negatif entre parentheses : (0,45) = -0,45 (convention comptable).
+		$negParen = false;
+		if (preg_match('/^\((.*)\)$/', $v, $m)) {
+			$negParen = true;
+			$v = $m[1];
+		}
+
+		// Format anglo-saxon "1,234.56" : la virgule separe les milliers -> on la retire.
+		// Sinon la virgule est le separateur decimal francais -> on la convertit en point.
+		if (preg_match('/^-?\d{1,3}(,\d{3})+(\.\d+)?$/', $v)) {
+			$v = str_replace(',', '', $v);
+		} else {
+			$v = str_replace(',', '.', $v);
+		}
+
 		if (!is_numeric($v)) {
-			return null;
+			// Cellule renseignee mais non convertible : #N/A, #REF!, "Pa Net", texte libre...
+			// On ne degrade PAS silencieusement (retomber sur null faisait passer la ligne
+			// pour "sans remise" et le prix catalogue partait comme prix net).
+			return false;
 		}
-		return (float) $v;
+		$f = (float) $v;
+		return $negParen ? -$f : $f;
 	}
 }
