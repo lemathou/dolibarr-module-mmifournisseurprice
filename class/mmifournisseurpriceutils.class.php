@@ -95,7 +95,7 @@ class MMIFournisseurPriceUtils extends MMI_Generic_1_0
 
 		$this->output .= 'Grilles auto appliquées le '.dol_print_date($now, 'dayhourtext').' : '
 			.$r['batches'].' lot(s), '.$r['applied'].' ligne(s) appliquée(s), '.$r['skipped'].' déjà à jour, '.(isset($r['stale']) ? $r['stale'] : 0).' périmée(s), '
-			.$r['protected'].' protégée(s) (retouche manuelle), '.$r['errors'].' erreur(s).'."\n";
+			.$r['protected'].' protégée(s) (retouche manuelle), '.$r['errors'].' erreur(s), '.(isset($r['reouverts']) ? $r['reouverts'] : 0).' lot(s) laissé(s) ouvert(s).'."\n";
 		foreach ($r['details'] as $d) {
 			$this->output .= ' - '.$d."\n";
 		}

@@ -463,8 +463,10 @@ class MMIFP_Projector
 	 *
 	 * Pour chaque lot : auto_apply=1, effective_date <= aujourd'hui, auto_applied_at NULL
 	 * -> projection des lignes rapprochees (REPLACE_STALE, retouches manuelles protegees),
-	 * puis horodatage auto_applied_at pour ne pas rejouer. Un lot sans aucune ligne
-	 * rapprochee est tout de meme marque applique (rien a projeter).
+	 * puis horodatage auto_applied_at. Deux garde-fous contre la cloture prematuree :
+	 * un lot en ERREUR n'est pas horodate (il serait retire du cron sans avoir tout fait),
+	 * et un lot deja horodate est REPRIS des que des lignes ont ete rapprochees depuis --
+	 * un lot n'est presque jamais rapproche a 100 % le jour J.
 	 *
 	 * @param  DoliDB $db
 	 * @param  User   $user
@@ -474,7 +476,8 @@ class MMIFP_Projector
 	public static function applyScheduledGrids($db, $user, $conf)
 	{
 		$P = MAIN_DB_PREFIX;
-		$summary = array('batches' => 0, 'applied' => 0, 'skipped' => 0, 'stale' => 0, 'protected' => 0, 'errors' => 0, 'details' => array());
+		$summary = array('batches' => 0, 'applied' => 0, 'skipped' => 0, 'stale' => 0, 'protected' => 0,
+			'errors' => 0, 'reouverts' => 0, 'details' => array());
 
 		// Garde-fou : l'ecriture des prix exige un utilisateur valide avec ses droits.
 		// En contexte cron/CLI, $user peut etre vide -> on charge un admin actif.
@@ -489,10 +492,23 @@ class MMIFP_Projector
 		}
 
 		$today = dol_print_date(dol_now(), '%Y-%m-%d');
-		$rb = $db->query("SELECT rowid, grid_label, effective_date FROM ".$P."mmifp_crawl_batch
-			WHERE auto_apply = 1 AND auto_applied_at IS NULL
-				AND effective_date IS NOT NULL AND effective_date <= '".$db->escape($today)."'
-			ORDER BY effective_date, rowid");
+		// Deux populations, et la seconde est celle qu'on oubliait :
+		//  (a) les grilles jamais appliquees dont la date d'effet est atteinte ;
+		//  (b) les grilles DEJA appliquees mais dont des lignes ont ete rapprochees depuis.
+		// Un lot n'est presque jamais rapproche a 100 % le jour J : sans (b), tout ce qui
+		// etait arbitre le lendemain ne recevait jamais le nouveau tarif. Les lignes deja
+		// projetees, elles, sont sautees par l'empreinte -- repasser ne coute rien.
+		$rb = $db->query("SELECT b.rowid, b.grid_label, b.effective_date, b.auto_applied_at
+			FROM ".$P."mmifp_crawl_batch b
+			WHERE b.auto_apply = 1
+				AND b.effective_date IS NOT NULL AND b.effective_date <= '".$db->escape($today)."'
+				AND (
+					b.auto_applied_at IS NULL
+					OR EXISTS (SELECT 1 FROM ".$P."mmifp_crawl_staging s
+						WHERE s.batch_id = b.rowid AND s.match_status = 'MATCHED'
+						AND s.fk_product IS NOT NULL AND s.price_net_ht IS NOT NULL)
+				)
+			ORDER BY b.effective_date, b.rowid");
 		$batchIds = array();
 		while ($rb && ($ob = $db->fetch_object($rb))) {
 			$batchIds[(int) $ob->rowid] = $ob;
@@ -500,8 +516,19 @@ class MMIFP_Projector
 
 		foreach ($batchIds as $bid => $ob) {
 			$r = self::projectBatch($db, $user, $conf, $bid);
-			$db->query("UPDATE ".$P."mmifp_crawl_batch SET auto_applied_at = '".$db->idate(dol_now())."',
-				status = 'PROJECTED' WHERE rowid = ".((int) $bid));
+
+			// Un lot en erreur n'est pas clos : le clore le retirerait du cron et les
+			// lignes en echec ne seraient jamais rejouees. Il sera repris au passage
+			// suivant. (Les lignes rapprochees plus tard sont couvertes par la clause (b)
+			// de la selection ci-dessus, meme sur un lot deja horodate.)
+			if (empty($r['errors'])) {
+				$db->query("UPDATE ".$P."mmifp_crawl_batch SET auto_applied_at = '".$db->idate(dol_now())."',
+					status = 'PROJECTED' WHERE rowid = ".((int) $bid));
+			} else {
+				$summary['reouverts']++;
+				$summary['details'][] = 'Lot #'.$bid.' laissé ouvert : '.$r['errors']
+					.' erreur(s). Sera repris au prochain passage.';
+			}
 			$summary['batches']++;
 			$summary['applied']   += (int) $r['applied'];
 			$summary['skipped']   += (int) $r['skipped'];

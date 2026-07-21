@@ -44,6 +44,7 @@ print "  deja a jour  : ".$r['skipped']."\n";
 print "  perimees     : ".(isset($r['stale']) ? $r['stale'] : 0)." (grille plus ancienne que l'appliquee)\n";
 print "  protegees    : ".$r['protected']." (retouche manuelle)\n";
 print "  erreurs      : ".$r['errors']."\n";
+print "  lots ouverts : ".(isset($r['reouverts']) ? $r['reouverts'] : 0)." (non clos, repris au prochain passage)\n";
 foreach ($r['details'] as $d) {
 	print " - ".$d."\n";
 }
