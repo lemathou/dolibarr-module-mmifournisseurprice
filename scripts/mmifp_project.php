@@ -71,6 +71,8 @@ $db->query("UPDATE ".$P."mmifp_crawl_batch SET nb_items_projected = ".((int) $r[
 
 print "Appliquees (ecrites) : ".$r['applied']."\n";
 print "Sautees (intactes)   : ".$r['skipped']."\n";
+print "Perimees (refusees)  : ".(isset($r['stale']) ? $r['stale'] : 0)." (grille plus ancienne que celle appliquee)\n";
+print "Protegees (retouche) : ".(isset($r['protected']) ? $r['protected'] : 0)."\n";
 print "Erreurs              : ".$r['errors']."\n";
 if (!empty($r['samples'])) {
 	print "Echantillon :\n";

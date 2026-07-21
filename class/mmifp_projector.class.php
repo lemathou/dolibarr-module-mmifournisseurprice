@@ -42,9 +42,9 @@ class MMIFP_Projector
 	 * @param  float            $buyprice Prix d'achat a appliquer
 	 * @param  float            $tva
 	 * @param  bool             $isCreate Vrai si le produit vient d'etre cree
-	 * @param  array|null       $policy   Qualification du lot : array('grid_kind','apply_mode','valid_year').
-	 *                                     NULL = comportement historique (idempotence par empreinte seule).
-	 * @return array  array('status'=>'applied'|'skipped'|'error', 'error'=>string,
+	 * @param  array|null       $policy   Qualification du lot (cf. batchPolicy). NULL = a charger
+	 *                                     depuis le lot de la ligne ; ce n'est PAS un mode sans garde-fou.
+	 * @return array  array('status'=>'applied'|'skipped'|'stale'|'protected'|'error', 'error'=>string,
 	 *                'pfp'=>int, 'old'=>float|null, 'new'=>float)
 	 */
 	public static function applyPriceToProduct($db, $user, $conf, $item, $product, $buyprice, $tva, $isCreate = false, $policy = null)
@@ -52,6 +52,14 @@ class MMIFP_Projector
 		$P = MAIN_DB_PREFIX;
 		$ref_fourn = (string) $item->ref_fourn;
 		$out = array('status' => 'error', 'error' => '', 'pfp' => 0, 'old' => null, 'new' => (float) $buyprice);
+
+		// La politique du lot n'est JAMAIS optionnelle : sans elle, les garde-fous (retouche
+		// manuelle, FILL, anteriorite) etaient tous desactives et la provenance retombait sur
+		// un 1er janvier fictif. L'appelant peut la fournir (projection en masse, qui la lit
+		// une fois pour tout le lot) ; sinon on la charge ici depuis le lot de la ligne.
+		if (!is_array($policy)) {
+			$policy = self::batchPolicy($db, (int) $item->batch_id);
+		}
 
 		// Contexte de tracabilite. La PROVENANCE est une date d'effet (effective_date du
 		// lot) : deux grilles d'une meme annee se distinguent. valid_year reste derive
@@ -88,35 +96,52 @@ class MMIFP_Projector
 
 		$skip = false;
 		$protected = false;
-		if ($existingPfp > 0) {
+		$stale = false; // grille plus ancienne que celle deja appliquee -> refus motive
+		$mode = $policy['apply_mode'];
+
+		// Provenance outil (dernier prix ecrit + sa date d'effet). Sert a la fois au
+		// garde-fou retouche manuelle et au veto d'anteriorite. REPLACE_ALL est un
+		// override explicite : ni provenance, ni garde-fou.
+		$prov = array('has' => false, 'date' => null, 'price' => null);
+		if (!$isCreate && $existingPfp > 0 && $mode !== 'REPLACE_ALL') {
+			$prov = self::existingProvenance($db, (int) $product->id, (int) $item->fk_soc);
+		}
+
+		// 1) Garde-fou RETOUCHE MANUELLE, evalue AVANT tout raccourci.
+		//    Le court-circuit par empreinte (2) ne consulte que le journal, jamais le prix
+		//    vif : une correction faite hors outil passait donc pour « deja a jour », sans
+		//    signalement, la base et l'outil divergeant en silence.
+		if ($prov['has'] && $prov['price'] !== null && $oldPrice !== null
+			&& abs((float) $oldPrice - (float) $prov['price']) > 0.005) {
+			$protected = true;
+		}
+
+		// 2) Idempotence : bareme deja applique a l'identique sur cette ligne tarif.
+		if (!$protected && $existingPfp > 0) {
 			$lastFp = MMIFP_PriceJournal::lastFingerprint($db, $existingPfp);
 			if ($lastFp !== null && $lastFp === $newFingerprint) {
-				$skip = true; // barème déjà appliqué à l'identique
+				$skip = true;
 			}
 		}
 
-		// Politique d'application qualifiee par le lot (grille ABSOLUE).
-		// REPLACE_STALE (defaut) : on n'ecrase QUE les perimes / non renseignes / prix divergents ;
-		// une grille deja appliquee a une date >= a la date entrante, au bon prix, reste intacte.
-		// Garde-fou : si le prix vif a diverge du dernier prix que l'outil a ecrit, c'est une
-		// RETOUCHE MANUELLE -> on protege (on n'ecrase pas, on signale). FILL : ne touche pas un
-		// prix existant. REPLACE_ALL : ecrase sans garde-fou (override explicite).
-		if (!$skip && !$isCreate && $existingPfp > 0 && is_array($policy)) {
-			$mode = !empty($policy['apply_mode']) ? $policy['apply_mode'] : 'REPLACE_STALE';
+		// 3) Politique d'application qualifiee par le lot (grille ABSOLUE). $policy est
+		//    toujours un tableau (cf. batchPolicy) : aucun chemin ne projette sans garde-fou.
+		if (!$protected && !$skip && !$isCreate && $existingPfp > 0) {
 			if ($mode === 'FILL') {
 				$skip = true; // prix deja present -> intact
-			} elseif ($mode === 'REPLACE_STALE') {
-				$prov = self::existingProvenance($db, (int) $product->id, (int) $item->fk_soc);
-				if ($prov['has'] && $prov['price'] !== null && $oldPrice !== null
-					&& abs((float) $oldPrice - (float) $prov['price']) > 0.005) {
-					$protected = true; // retouche manuelle depuis la derniere ecriture de l'outil
-				} else {
-					$incomingDate = $effDate;
-					$priceMatches = ($oldPrice !== null && abs((float) $oldPrice - (float) $buyprice) < 0.005);
-					if ($prov['has'] && $prov['date'] !== null && $incomingDate !== null
-						&& $prov['date'] >= $incomingDate && $priceMatches) {
-						$skip = true; // deja a jour a cette date (ou plus recent) + bon prix
-					}
+			} elseif ($mode === 'REPLACE_STALE' && $prov['has']
+				&& $prov['date'] !== null && $effDate !== null) {
+				if ($prov['date'] > $effDate) {
+					// VETO D'ANTERIORITE : une grille plus ancienne que celle deja appliquee
+					// ne doit JAMAIS ecraser, quel que soit le prix. C'est un veto a part
+					// entiere, pas une condition du raccourci ci-dessous : les confondre
+					// laissait une vieille grille remplacer un tarif recent des lors que
+					// les prix differaient.
+					$skip = true;
+					$stale = true;
+				} elseif ($prov['date'] === $effDate
+					&& $oldPrice !== null && abs((float) $oldPrice - (float) $buyprice) < 0.005) {
+					$skip = true; // deja a jour a cette meme date, au bon prix
 				}
 			}
 		}
@@ -181,8 +206,51 @@ class MMIFP_Projector
 				reviewer_user_id=".((int) $user->id).", reviewed_at='".$db->idate(dol_now())."'
 			WHERE rowid=".((int) $item->rowid));
 
-		$out['status'] = $skip ? 'skipped' : 'applied';
+		$out['status'] = $stale ? 'stale' : ($skip ? 'skipped' : 'applied');
 		return $out;
+	}
+
+	/**
+	 * Qualification d'un lot : nature de la grille, mode d'application, date d'effet
+	 * (provenance) et millesime derive.
+	 *
+	 * Ne retourne JAMAIS null : un lot introuvable donne une politique par defaut
+	 * restrictive (REPLACE_STALE, sans date), de facon qu'aucun appelant ne puisse
+	 * projeter sans garde-fou. Un mode inconnu est ramene a REPLACE_STALE plutot que
+	 * de traverser sans protection (le defaut doit etre le comportement le plus sur,
+	 * pas le plus destructeur).
+	 *
+	 * @param  DoliDB $db
+	 * @param  int    $batch_id
+	 * @return array  ['grid_kind','apply_mode','valid_year','effective_date']
+	 */
+	public static function batchPolicy($db, $batch_id)
+	{
+		$P = MAIN_DB_PREFIX;
+		$policy = array(
+			'grid_kind'      => 'ABSOLUTE',
+			'apply_mode'     => 'REPLACE_STALE',
+			'valid_year'     => null,
+			'effective_date' => null,
+		);
+		if (empty($batch_id)) {
+			return $policy;
+		}
+		$rb = $db->query("SELECT grid_kind, apply_mode, valid_year, effective_date
+			FROM ".$P."mmifp_crawl_batch WHERE rowid = ".((int) $batch_id));
+		if ($rb && ($ob = $db->fetch_object($rb))) {
+			$mode = (string) $ob->apply_mode;
+			if (!in_array($mode, array('REPLACE_STALE', 'REPLACE_ALL', 'FILL'), true)) {
+				// INCREMENT (non implemente) ou valeur inattendue : on ne traverse pas
+				// sans garde-fou, on retombe sur le mode par defaut documente.
+				$mode = 'REPLACE_STALE';
+			}
+			$policy['grid_kind']      = $ob->grid_kind;
+			$policy['apply_mode']     = $mode;
+			$policy['valid_year']     = is_null($ob->valid_year) ? null : (int) $ob->valid_year;
+			$policy['effective_date'] = empty($ob->effective_date) ? null : substr((string) $ob->effective_date, 0, 10);
+		}
+		return $policy;
 	}
 
 	/**
@@ -305,20 +373,11 @@ class MMIFP_Projector
 	{
 		$P = MAIN_DB_PREFIX;
 		$batch_id = (int) $batch_id;
-		$res = array('applied' => 0, 'skipped' => 0, 'protected' => 0, 'errors' => 0, 'samples' => array());
+		$res = array('applied' => 0, 'skipped' => 0, 'stale' => 0, 'protected' => 0, 'errors' => 0, 'samples' => array());
 
 		// Qualification du lot : nature (ABSOLUTE/DELTA), mode d'application, date d'effet
-		// (provenance) + millesime derive (legacy).
-		$policy = null;
-		$rb = $db->query("SELECT grid_kind, apply_mode, valid_year, effective_date FROM ".$P."mmifp_crawl_batch WHERE rowid = ".$batch_id);
-		if ($rb && ($ob = $db->fetch_object($rb))) {
-			$policy = array(
-				'grid_kind'      => $ob->grid_kind,
-				'apply_mode'     => $ob->apply_mode,
-				'valid_year'     => is_null($ob->valid_year) ? null : (int) $ob->valid_year,
-				'effective_date' => empty($ob->effective_date) ? null : substr((string) $ob->effective_date, 0, 10),
-			);
-		}
+		// (provenance) + millesime derive (legacy). Lue une fois pour tout le lot.
+		$policy = self::batchPolicy($db, $batch_id);
 
 		// N'auto-projette QUE les rapprochements surs. Les AMBIGUOUS (plusieurs
 		// candidats) relevent de l'arbitrage humain via la fiche de revue ; PROJECTED
@@ -381,7 +440,7 @@ class MMIFP_Projector
 	public static function applyScheduledGrids($db, $user, $conf)
 	{
 		$P = MAIN_DB_PREFIX;
-		$summary = array('batches' => 0, 'applied' => 0, 'skipped' => 0, 'protected' => 0, 'errors' => 0, 'details' => array());
+		$summary = array('batches' => 0, 'applied' => 0, 'skipped' => 0, 'stale' => 0, 'protected' => 0, 'errors' => 0, 'details' => array());
 
 		// Garde-fou : l'ecriture des prix exige un utilisateur valide avec ses droits.
 		// En contexte cron/CLI, $user peut etre vide -> on charge un admin actif.
@@ -412,10 +471,12 @@ class MMIFP_Projector
 			$summary['batches']++;
 			$summary['applied']   += (int) $r['applied'];
 			$summary['skipped']   += (int) $r['skipped'];
+			$summary['stale']     += (int) (isset($r['stale']) ? $r['stale'] : 0);
 			$summary['protected'] += (int) (isset($r['protected']) ? $r['protected'] : 0);
 			$summary['errors']    += (int) $r['errors'];
 			$summary['details'][] = 'Lot #'.$bid.' ('.$ob->grid_label.', '.substr((string) $ob->effective_date, 0, 10).') : '
 				.$r['applied'].' appliquée(s), '.$r['skipped'].' déjà à jour, '
+				.(isset($r['stale']) ? $r['stale'] : 0).' périmée(s), '
 				.(isset($r['protected']) ? $r['protected'] : 0).' protégée(s), '.$r['errors'].' erreur(s).';
 			dol_syslog('MMIFP applyScheduledGrids: lot #'.$bid.' applique ('.$r['applied'].' lignes)', LOG_INFO);
 		}

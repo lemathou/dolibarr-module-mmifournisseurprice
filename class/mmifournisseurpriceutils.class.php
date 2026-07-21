@@ -94,7 +94,7 @@ class MMIFournisseurPriceUtils extends MMI_Generic_1_0
 		$r = MMIFP_Projector::applyScheduledGrids($this->db, $user, $conf);
 
 		$this->output .= 'Grilles auto appliquées le '.dol_print_date($now, 'dayhourtext').' : '
-			.$r['batches'].' lot(s), '.$r['applied'].' ligne(s) appliquée(s), '.$r['skipped'].' déjà à jour, '
+			.$r['batches'].' lot(s), '.$r['applied'].' ligne(s) appliquée(s), '.$r['skipped'].' déjà à jour, '.(isset($r['stale']) ? $r['stale'] : 0).' périmée(s), '
 			.$r['protected'].' protégée(s) (retouche manuelle), '.$r['errors'].' erreur(s).'."\n";
 		foreach ($r['details'] as $d) {
 			$this->output .= ' - '.$d."\n";

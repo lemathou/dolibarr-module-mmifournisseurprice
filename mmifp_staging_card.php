@@ -151,6 +151,10 @@ if ($canwrite && ($action == 'do_create' || $action == 'do_project')) {
 		$db->commit();
 		if ($r['status'] === 'skipped') {
 			setEventMessages('Barème déjà appliqué à l\'identique (empreinte inchangée) : tarif non réécrit, ligne marquée PROJECTED.', null, 'mesgs');
+		} elseif ($r['status'] === 'stale') {
+			setEventMessages('Grille périmée : un tarif plus récent est déjà appliqué sur ce produit. Prix inchangé.', null, 'warnings');
+		} elseif ($r['status'] === 'protected') {
+			setEventMessages('Retouche manuelle protégée : le prix a été modifié hors de l\'outil, il n\'a pas été écrasé. Ligne signalée pour revue.', null, 'warnings');
 		} else {
 			setEventMessages(($action == 'do_create' ? 'Produit créé' : 'Tarif projeté').' et tracé au journal (produit #'.$product->id.').', null, 'mesgs');
 		}

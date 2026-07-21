@@ -41,6 +41,7 @@ $r = MMIFP_Projector::applyScheduledGrids($db, $user, $conf);
 print "Grilles auto appliquees : ".$r['batches']." lot(s)\n";
 print "  appliquees   : ".$r['applied']."\n";
 print "  deja a jour  : ".$r['skipped']."\n";
+print "  perimees     : ".(isset($r['stale']) ? $r['stale'] : 0)." (grille plus ancienne que l'appliquee)\n";
 print "  protegees    : ".$r['protected']." (retouche manuelle)\n";
 print "  erreurs      : ".$r['errors']."\n";
 foreach ($r['details'] as $d) {
