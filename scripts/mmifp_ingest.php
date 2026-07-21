@@ -96,5 +96,12 @@ if (!empty($r['rejected'])) {
 	}
 	print "\n";
 }
+if (!empty($r['conflicts'])) {
+	print "\n!! ".count($r['conflicts'])." REFERENCE(S) EN DOUBLE avec des prix differents :\n";
+	foreach ($r['conflicts'] as $c) {
+		print "   ".$c['ref']." : ".implode(' / ', $c['prix'])." EUR (lignes ".implode(', ', $c['lignes']).")\n";
+	}
+	print "   -> aucun prix negocie retenu pour ces references, lignes signalees pour arbitrage.\n\n";
+}
 print "Batch #".$r['batch_id']." -> PARSED\n";
 exit(0);

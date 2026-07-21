@@ -95,11 +95,16 @@ class MMIFP_Ingestor
 			'with_net' => 0,
 			'with_ean' => 0,
 			'skipped'  => 0,
-			'rejected' => array(),
-			'sample'   => array(),
+			'rejected'  => array(),
+			'conflicts' => array(),
+			'sample'    => array(),
 		);
+		$vus = array(); // reference -> prix nets rencontres, pour reperer les doublons
 		foreach ($parser->parse($filePath) as $item) {
 			$out['total']++;
+			if (!is_null($item->price_net_ht) && $item->ref_fourn !== null && $item->ref_fourn !== '') {
+				$vus[(string) $item->ref_fourn][] = round((float) $item->price_net_ht, 5);
+			}
 			$hasNet = (!is_null($item->price_net_ht) && $item->ref_fourn !== null && $item->ref_fourn !== '');
 			if ($hasNet) {
 				$out['with_net']++;
@@ -126,6 +131,14 @@ class MMIFP_Ingestor
 		if (method_exists($parser, 'rejectedLines')) {
 			$out['rejected'] = $parser->rejectedLines();
 		}
+		// References vues plusieurs fois avec des prix DIFFERENTS : l'ingestion n'en
+		// retiendra aucune (personne ne doit trancher a la place de l'operateur).
+		foreach ($vus as $ref => $prix) {
+			$d = array_unique($prix);
+			if (count($d) > 1) {
+				$out['conflicts'][] = array('ref' => $ref, 'prix' => array_values($d));
+			}
+		}
 		return $out;
 	}
 
@@ -149,7 +162,8 @@ class MMIFP_Ingestor
 	{
 		$P = MAIN_DB_PREFIX;
 		$res = array('batch_id' => 0, 'parsed' => 0, 'inserted' => 0, 'skipped' => 0, 'neg' => 0,
-			'with_ean' => 0, 'rejected' => array(), 'error' => null);
+			'with_ean' => 0, 'rejected' => array(), 'conflicts' => array(), 'error' => null);
+		$negByRef = array(); // reference -> occurrences, pour trancher les doublons apres lecture
 
 		$effectiveDate = substr((string) $effectiveDate, 0, 10);
 		if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $effectiveDate)) {
@@ -225,37 +239,87 @@ class MMIFP_Ingestor
 				$res['with_ean']++;
 			}
 
+			// Le prix negocie n'est PAS ecrit ici : la table est unique par
+			// (fournisseur, millesime, reference) et l'ecriture au fil de l'eau faisait
+			// silencieusement gagner la derniere occurrence. On accumule d'abord, on
+			// tranche quand tout le fichier est lu (cf. plus bas).
 			if (!is_null($item->price_net_ht) && $item->ref_fourn !== null && $item->ref_fourn !== '') {
-				$sqlneg = "INSERT INTO ".$P."mmifp_negotiated_price
-					(entity, datec, fk_soc, supplier_code, valid_year, ref_fourn, code_famille,
-					 price_catalog_ht, remise1, price_net_ht, source_file)
-					VALUES (".((int) $conf->entity).", '".$db->escape($nowdb)."', ".((int) $fk_soc).",
-					'".$db->escape($meta['supplier_code'])."', ".((int) $validYear).", ".self::sqlstr($db, $item->ref_fourn).",
-					".self::sqlstr($db, $item->discount_category).", ".self::sqlnum($item->price_catalog_ht).",
-					".(is_null($item->discount_pct) ? 'NULL' : (string) ((float) $item->discount_pct / 100)).",
-					".((float) $item->price_net_ht).", ".self::sqlstr($db, $sourcePath).")
-					ON DUPLICATE KEY UPDATE price_net_ht = VALUES(price_net_ht),
-						price_catalog_ht = VALUES(price_catalog_ht), remise1 = VALUES(remise1),
-						code_famille = VALUES(code_famille), source_file = VALUES(source_file)";
-				if ($db->query($sqlneg)) {
-					$res['neg']++;
+				$k = (string) $item->ref_fourn;
+				if (!isset($negByRef[$k])) {
+					$negByRef[$k] = array('item' => $item, 'prix' => array(), 'lignes' => array());
 				}
+				$negByRef[$k]['prix'][] = round((float) $item->price_net_ht, 5);
+				$negByRef[$k]['lignes'][] = (int) $item->line_in_source;
 			}
 		}
+
+		// --- Prix negocies : une reference vue plusieurs fois ---
+		// Prix identiques : sans consequence, on ecrit. Prix DIVERGENTS : on n'ecrit rien
+		// et on signale. Choisir arbitrairement reviendrait a retenir un prix faux une fois
+		// sur deux, sans que personne ne le sache -- c'est ainsi qu'un Poolex a 83,08 EUR
+		// s'est retrouve a 79,00 EUR, le prix d'un autre article partageant sa reference.
+		foreach ($negByRef as $ref => $g) {
+			$distincts = array_unique($g['prix']);
+			if (count($distincts) > 1) {
+				$res['conflicts'][] = array(
+					'ref'    => $ref,
+					'prix'   => array_values($distincts),
+					'lignes' => $g['lignes'],
+				);
+				continue;
+			}
+			$item = $g['item'];
+			$sqlneg = "INSERT INTO ".$P."mmifp_negotiated_price
+				(entity, datec, fk_soc, supplier_code, valid_year, ref_fourn, code_famille,
+				 price_catalog_ht, remise1, price_net_ht, source_file)
+				VALUES (".((int) $conf->entity).", '".$db->escape($nowdb)."', ".((int) $fk_soc).",
+				'".$db->escape($meta['supplier_code'])."', ".((int) $validYear).", ".self::sqlstr($db, $item->ref_fourn).",
+				".self::sqlstr($db, $item->discount_category).", ".self::sqlnum($item->price_catalog_ht).",
+				".(is_null($item->discount_pct) ? 'NULL' : (string) ((float) $item->discount_pct / 100)).",
+				".((float) $item->price_net_ht).", ".self::sqlstr($db, $sourcePath).")
+				ON DUPLICATE KEY UPDATE price_net_ht = VALUES(price_net_ht),
+					price_catalog_ht = VALUES(price_catalog_ht), remise1 = VALUES(remise1),
+					code_famille = VALUES(code_famille), source_file = VALUES(source_file)";
+			if ($db->query($sqlneg)) {
+				$res['neg']++;
+			}
+		}
+
+		// Les lignes en conflit sont signalees pour arbitrage humain : le tarif reste celui
+		// d'avant l'import, personne ne decide a la place de l'operateur.
+		foreach ($res['conflicts'] as $c) {
+			$db->query("UPDATE ".$P."mmifp_crawl_staging
+				SET needs_review = 1, review_note = ".self::sqlstr($db,
+					'Référence en double dans le fichier, avec des prix différents ('
+					.implode(' / ', $c['prix']).' €) : aucun prix négocié retenu, à arbitrer.')."
+				WHERE batch_id = ".$batch_id." AND ref_fourn = ".self::sqlstr($db, $c['ref']));
+		}
+
 		$db->commit();
 
 		// Lignes ecartees faute de valeur exploitable : conservees dans le log du lot pour
 		// que la trace survive a l'import (l'apercu, lui, les montre avant validation).
 		$logSql = '';
+		$lignes = array();
 		if (method_exists($parser, 'rejectedLines')) {
 			$res['rejected'] = $parser->rejectedLines();
 			if (!empty($res['rejected'])) {
-				$lignes = array(count($res['rejected']).' ligne(s) écartée(s) faute de valeur exploitable :');
+				$lignes[] = count($res['rejected']).' ligne(s) écartée(s) faute de valeur exploitable :';
 				foreach ($res['rejected'] as $rj) {
 					$lignes[] = ' - ligne '.$rj['line'].' ('.$rj['ref'].') : '.$rj['reason'];
 				}
-				$logSql = ", log = ".self::sqlstr($db, implode("\n", $lignes));
 			}
+		}
+		if (!empty($res['conflicts'])) {
+			$lignes[] = count($res['conflicts']).' référence(s) en double avec des prix différents '
+				.'(aucun prix négocié retenu, à arbitrer) :';
+			foreach ($res['conflicts'] as $c) {
+				$lignes[] = ' - '.$c['ref'].' : '.implode(' / ', $c['prix']).' € (lignes '
+					.implode(', ', $c['lignes']).')';
+			}
+		}
+		if (!empty($lignes)) {
+			$logSql = ", log = ".self::sqlstr($db, implode("\n", $lignes));
 		}
 
 		$db->query("UPDATE ".$P."mmifp_crawl_batch

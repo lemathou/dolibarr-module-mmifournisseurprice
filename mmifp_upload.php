@@ -218,6 +218,10 @@ if ($action == 'preview' && $canwrite) {
 		if ($nbRejets) {
 			$cells[] = array('Écartées', $nbRejets, '#ffecec');
 		}
+		$nbConflits = empty($pv['conflicts']) ? 0 : count($pv['conflicts']);
+		if ($nbConflits) {
+			$cells[] = array('Réf. en conflit', $nbConflits, '#fff4e0');
+		}
 		if ($nbRejets) {
 			print '<div class="warning" style="margin-bottom:8px;">';
 			print '<b>'.$nbRejets.' ligne(s) écartée(s)</b> : le fichier contient des cellules de prix ou de remise '
@@ -232,6 +236,23 @@ if ($action == 'preview' && $canwrite) {
 			print '</table>';
 			if ($nbRejets > 25) {
 				print '<span class="opacitymedium small">… et '.($nbRejets - 25).' autre(s).</span>';
+			}
+			print '</div>';
+		}
+		if ($nbConflits) {
+			print '<div class="warning" style="margin-bottom:8px;">';
+			print '<b>'.$nbConflits.' référence(s) présente(s) plusieurs fois avec des prix différents.</b><br>';
+			print 'Impossible de savoir laquelle fait foi : <b>aucun prix négocié ne sera retenu</b> pour '
+				.'ces références, et les lignes seront signalées pour arbitrage. Le tarif actuel reste inchangé.<br>';
+			print '<table class="noborder centpercent" style="margin-top:6px;">';
+			print '<tr class="liste_titre"><td>Réf.</td><td>Prix trouvés</td></tr>';
+			foreach (array_slice($pv['conflicts'], 0, 25) as $cf) {
+				print '<tr class="oddeven"><td>'.dol_escape_htmltag($cf['ref']).'</td><td>'
+					.dol_escape_htmltag(implode(' / ', $cf['prix'])).' €</td></tr>';
+			}
+			print '</table>';
+			if ($nbConflits > 25) {
+				print '<span class="opacitymedium small">… et '.($nbConflits - 25).' autre(s).</span>';
 			}
 			print '</div>';
 		}
