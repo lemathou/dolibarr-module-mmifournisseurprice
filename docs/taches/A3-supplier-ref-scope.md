@@ -1,6 +1,6 @@
 # A3 — `SUPPLIER_REF` rapproche sans filtre fournisseur
 
-**Statut** : Cadré, en attente d'arbitrage · **Priorité** : P0 · **Effet** : prix faux sur le mauvais produit
+**Statut** : **Fait** — 2026-07-21 · commit `f905d1c` · **Priorité** : P0
 
 ## Ce qui est cassé
 `class/mmifp_matcher.class.php:94-99` — le JOIN sur `product_extrafields.supplier_ref` n'a
@@ -84,3 +84,17 @@ validation humaine explicite.
   `fk_soc_fournisseur` existe et est renseigné à 100 % sur les produits concernés. Yann avait
   raison : la clé fournisseur+réf était disponible, la stratégie l'ignorait.
 - **En attente** : décision métier FCF/FIF (création auto ou arbitrage) avant modification.
+- 2026-07-21 — **décision Yann** : « pas très chaud pour cette méthode de rapprochement, ou en
+  tout cas la mettre en option avec de gros warnings » (en parlant du `supplier_ref` **sans**
+  `supplier_id`). Option A + B retenues, implémentées en `f905d1c` :
+  - la stratégie exige désormais **les deux** extrafields (`fk_soc_fournisseur` + `supplier_ref`) ;
+  - le comportement précédent devient l'option `MMIFP_MATCH_SUPPLIER_REF_CROSS_SOC`,
+    **désactivée par défaut**, avec avertissement explicite sur la page de configuration ;
+  - même activée elle ne peut plus nuire : lignes marquées `SUPPLIER_REF_XSOC`, signalées avec
+    motif, et **interdiction de créer une ligne tarif** chez un fournisseur qui n'a pas le
+    produit (la mise à jour d'une ligne existante reste permise).
+  Vérifié en dev : par défaut le lot FLUIDRA passe de 634 à 381 rapprochements, tous sur des
+  produits réellement sourcés chez ce fournisseur ; option activée, 21 lignes XSOC parvenues au
+  projecteur → **21 refusées, 0 ligne tarif créée**.
+  → La question métier FCF/FIF devient un choix explicite d'exploitation, plus un effet de bord.
+- **Reste** : nettoyer la ligne tarif erronée en dev (pfp 5798, pompe à chaleur à 10,14 €).
