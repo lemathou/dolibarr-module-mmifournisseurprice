@@ -15,7 +15,7 @@ le Journal le commit et **comment ça a été vérifié** (pas seulement « fait
 |---|---|---|
 | [A1](A1-veto-anteriorite.md) | REPLACE_STALE ne bloque pas une grille ancienne | **Fait** |
 | [A2](A2-policy-obligatoire.md) | `$policy` optionnel : la fiche de revue court-circuite les garde-fous | **Fait** |
-| [A3](A3-supplier-ref-scope.md) | `SUPPLIER_REF` rapproche sans filtre fournisseur | À faire |
+| [A3](A3-supplier-ref-scope.md) | `SUPPLIER_REF` rapproche sans filtre fournisseur | Cadré, arbitrage |
 | [A4](A4-num-echec-explicite.md) | Cellule illisible → net = catalogue silencieux | À faire |
 | [A5](A5-cle-provenance.md) | Clé de provenance incohérente lecture/écriture | À faire |
 | [A6](A6-doublons-reference.md) | Doublon de référence : écrasement silencieux | À faire |

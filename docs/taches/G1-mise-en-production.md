@@ -16,7 +16,11 @@
 5. [ ] **Rafraîchir `llx_menu`** : les menus déclarés dans le descripteur ne sont insérés
        qu'à l'activation. En dev, `llx_menu` a été synchronisé à la main.
 6. [ ] **Réactiver le module** : c'est ce qui enregistre le job cron (cf. C2).
-7. [ ] **Vérifier après activation** : menus présents, job dans `llx_cronjob`, colonnes T6
+7. [ ] **Vérifier la constante `MMI_PRODUCT_PRODUCT_DEFAULT_SUPPLIER_UPDATE`** (module
+       `mmiproduct`). Si elle vaut 1, son trigger réécrit le **fournisseur par défaut** du
+       produit à chaque écriture de prix d'achat — donc à chaque projection de notre outil.
+       Inactive en dev au 2026-07-21. Voir [A3](A3-supplier-ref-scope.md).
+8. [ ] **Vérifier après activation** : menus présents, job dans `llx_cronjob`, colonnes T6
        présentes, une page de chaque type qui répond.
 
 ## ⚠️ État actuel
