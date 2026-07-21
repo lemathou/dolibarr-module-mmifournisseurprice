@@ -1,6 +1,6 @@
 # A4 — Cellule prix/remise illisible → net = catalogue (silencieux)
 
-**Statut** : À faire · **Priorité** : P0 · **Effet** : prix d'achat surévalué
+**Statut** : **Fait** — 2026-07-21 · commit `7adc678` · **Priorité** : P0 · **Effet** : prix d'achat surévalué
 **Note** : correctif à plus fort levier de tout l'audit.
 
 ## Ce qui est cassé
@@ -30,3 +30,22 @@ l'aperçu**, pas un import au prix catalogue.
 
 ## Journal
 - 2026-07-21 — identifié par l'audit, 16 articles confirmés en base.
+- 2026-07-21 — **corrigé** (`7adc678`). `num()` distingue désormais float / null (vide) /
+  false (renseigné mais illisible). Une ligne portant un prix exploitable dont une cellule
+  prix ou remise est illisible est **écartée avec son motif**, jamais tarifée au catalogue.
+  Seconde règle pour l'archétype « catalogue × remise » (POOLSTAR) : remise absente → net
+  incalculable → ligne écartée.
+  Conversions ajoutées : insécable étroit U+202F (Excel FR), EUR/$/£, `%` littéral, format
+  anglo-saxon `1,234.56`, négatifs entre parenthèses.
+  Restitution en **trois** points : bandeau détaillé dans l'aperçu d'import (avant validation),
+  sortie CLI, et `log` du lot (la trace survit à l'import).
+  Faux positifs écartés : rejet uniquement si la ligne portait vraiment un prix (sinon les
+  en-têtes répétés et séparateurs de section de JM produisaient 9 fausses alertes) ; et « NET »
+  en colonne remise est reconnu comme « pas de remise ».
+  **Mesuré sur les fichiers réels**, totaux conservés : ACWA 248+0 · APF 16827+0 · JM 40+0 ·
+  CF GROUP 739+**6** · POOLSTAR 282+**10**. Les 16 lignes de l'audit sont couvertes.
+  Base de dev restaurée à l'identique après test.
+- 2026-07-21 — **effet de bord favorable, à confirmer sur [A6](A6-doublons-reference.md)** :
+  la ligne POOLSTAR `SP-HLKITBYPASS` (Spa Holl's) étant désormais écartée, un ré-import
+  rendrait au Poolex son vrai prix **83,08 €** au lieu des **79,00 €** hérités du doublon.
+  La base de dev porte encore la valeur erronée (état d'origine restauré après test).

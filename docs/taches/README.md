@@ -16,7 +16,7 @@ le Journal le commit et **comment ça a été vérifié** (pas seulement « fait
 | [A1](A1-veto-anteriorite.md) | REPLACE_STALE ne bloque pas une grille ancienne | **Fait** |
 | [A2](A2-policy-obligatoire.md) | `$policy` optionnel : la fiche de revue court-circuite les garde-fous | **Fait** |
 | [A3](A3-supplier-ref-scope.md) | `SUPPLIER_REF` rapproche sans filtre fournisseur | **Fait** |
-| [A4](A4-num-echec-explicite.md) | Cellule illisible → net = catalogue silencieux | À faire |
+| [A4](A4-num-echec-explicite.md) | Cellule illisible → net = catalogue silencieux | **Fait** |
 | [A5](A5-cle-provenance.md) | Clé de provenance incohérente lecture/écriture | À faire |
 | [A6](A6-doublons-reference.md) | Doublon de référence : écrasement silencieux | À faire |
 
@@ -70,6 +70,12 @@ le Journal le commit et **comment ça a été vérifié** (pas seulement « fait
 | [Q1](Q1-gamme.md) | La « gamme » : 3ᵉ axe de rubrique, source à définir | À arbitrer |
 | [Q2](Q2-filtre-fournisseur-margin.md) | Comportement du filtre fournisseur sur les marges | À arbitrer |
 | [Q3](Q3-fiches-fournisseur.md) | Fiches ACWA / FILTRINOV créées par l'outil : à fusionner ? | À arbitrer |
+
+## Outillage
+
+| # | Tâche | Statut |
+|---|---|---|
+| [F2](F2-tests-unitaires.md) | Tests unitaires des fonctions pures (sans dépendance) | **Fait** |
 
 ## Fait
 
