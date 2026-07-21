@@ -118,7 +118,7 @@ class MMIFP_Projector
 		// override explicite : ni provenance, ni garde-fou.
 		$prov = array('has' => false, 'date' => null, 'price' => null);
 		if (!$isCreate && $existingPfp > 0 && $mode !== 'REPLACE_ALL') {
-			$prov = self::existingProvenance($db, (int) $product->id, (int) $item->fk_soc);
+			$prov = self::existingProvenance($db, (int) $product->id, (int) $item->fk_soc, $ref_fourn, $existingPfp);
 		}
 
 		// 1) Garde-fou RETOUCHE MANUELLE, evalue AVANT tout raccourci.
@@ -278,12 +278,32 @@ class MMIFP_Projector
 	 * @param  int    $fk_soc
 	 * @return array  ['has'=>bool,'date'=>string|null (YYYY-MM-DD),'price'=>float|null]
 	 */
-	protected static function existingProvenance($db, $fk_product, $fk_soc)
+	protected static function existingProvenance($db, $fk_product, $fk_soc, $ref_fourn = '', $fkPfp = 0)
 	{
 		$P = MAIN_DB_PREFIX;
+		// La provenance se lit sur la LIGNE TARIF, pas sur le couple (produit, fournisseur) :
+		// un produit peut avoir plusieurs lignes chez le meme fournisseur (references
+		// distinctes, parfois une coquille comme VRESR04F / VRESRO4F). Lire au niveau du
+		// couple faisait comparer le prix d'une ligne a la provenance d'une AUTRE, d'ou des
+		// "retouches manuelles" fantomes qui bloquaient definitivement une grille legitime.
+		// Repli sur (produit, fournisseur, reference) pour les ecritures sans identifiant
+		// de ligne tarif.
+		$where = array();
+		if (!empty($fkPfp)) {
+			$where[] = "fk_product_fournisseur_price = ".((int) $fkPfp);
+		}
+		if ($ref_fourn !== '' && $ref_fourn !== null) {
+			$where[] = "(fk_product = ".((int) $fk_product)." AND fk_soc = ".((int) $fk_soc)
+				." AND ref_fourn = '".$db->escape($ref_fourn)."')";
+		}
+		if (empty($where)) {
+			// Ni ligne tarif ni reference : on ne peut pas cibler, donc pas de provenance
+			// (plutot qu'une provenance approximative qui declencherait un faux garde-fou).
+			return array('has' => false, 'date' => null, 'price' => null);
+		}
 		$r = $db->query("SELECT effective_date, valid_year, new_price_ht
 			FROM ".$P."mmifp_price_application
-			WHERE fk_product = ".((int) $fk_product)." AND fk_soc = ".((int) $fk_soc)."
+			WHERE ".implode(' OR ', $where)."
 			ORDER BY rowid DESC LIMIT 1");
 		if ($r && ($o = $db->fetch_object($r))) {
 			$date = !empty($o->effective_date) ? substr((string) $o->effective_date, 0, 10)

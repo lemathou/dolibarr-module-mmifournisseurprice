@@ -127,8 +127,26 @@ class MMIFP_Matcher
 		}
 
 		// --- Lien vers la ligne tarif existante pour les MATCHED qui n'en ont pas encore ---
+		// En deux temps, du plus sur au moins sur. Le rattachement joignait auparavant sur le
+		// seul couple (produit, fournisseur) : quand un produit a plusieurs lignes tarif chez
+		// le meme fournisseur (references distinctes, parfois une coquille), MySQL en
+		// choisissait une arbitrairement et le prix pouvait atterrir sur la mauvaise.
+
+		// 1) Correspondance exacte de la reference : c'est la meme ligne tarif, sans doute possible.
 		$this->db->query("UPDATE ".MAIN_DB_PREFIX."mmifp_crawl_staging s
-			JOIN ".MAIN_DB_PREFIX."product_fournisseur_price pfp ON pfp.fk_product=s.fk_product AND pfp.fk_soc=s.fk_soc
+			JOIN ".MAIN_DB_PREFIX."product_fournisseur_price pfp
+				ON pfp.fk_product=s.fk_product AND pfp.fk_soc=s.fk_soc AND pfp.ref_fourn=s.ref_fourn
+			SET s.fk_product_fournisseur_price=pfp.rowid
+			WHERE s.batch_id=".$batch_id." AND s.match_status='MATCHED'
+			AND s.fk_product IS NOT NULL AND s.fk_product_fournisseur_price IS NULL");
+
+		// 2) Reference differente : on n'accepte que s'il n'existe QU'UNE ligne tarif chez ce
+		//    fournisseur pour ce produit. Sinon on laisse le lien vide plutot que de tirer au
+		//    sort : la projection creera ou ciblera la bonne ligne a partir de la reference.
+		$this->db->query("UPDATE ".MAIN_DB_PREFIX."mmifp_crawl_staging s
+			JOIN (SELECT fk_product, fk_soc, MIN(rowid) rowid FROM ".MAIN_DB_PREFIX."product_fournisseur_price
+				GROUP BY fk_product, fk_soc HAVING COUNT(*)=1) pfp
+				ON pfp.fk_product=s.fk_product AND pfp.fk_soc=s.fk_soc
 			SET s.fk_product_fournisseur_price=pfp.rowid
 			WHERE s.batch_id=".$batch_id." AND s.match_status='MATCHED'
 			AND s.fk_product IS NOT NULL AND s.fk_product_fournisseur_price IS NULL");
