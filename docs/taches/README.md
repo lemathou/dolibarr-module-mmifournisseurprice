@@ -42,6 +42,20 @@ le Journal le commit et **comment ça a été vérifié** (pas seulement « fait
 |---|---|---|
 | [D](D-coherence-compteurs.md) | Compteurs, statuts et couverture (7 points) | À faire |
 
+## Ingestion fournisseurs (métier)
+
+| # | Tâche | Statut |
+|---|---|---|
+| [E1](E1-hausses-non-chargees.md) | Hausses non chargées (4 sur 5, dates dépassées) | À faire |
+| [E2](E2-fournisseurs-partiels.md) | Fournisseurs ingérés partiellement (CF GROUP, JM, HYDRALIANS, APF, POOLSTAR) | À faire |
+| [E3](E3-fournisseurs-non-demarres.md) | Fournisseurs non démarrés (MOUNTFIELD, FLUIDRA/FIF, NEXTPOOL…) | À faire |
+
+## Déploiement
+
+| # | Tâche | Statut |
+|---|---|---|
+| [G1](G1-mise-en-production.md) | Mise en production (séquence complète) | Bloqué par C1/C3 |
+
 ## Chantiers
 
 | # | Tâche | Statut |
@@ -55,9 +69,23 @@ le Journal le commit et **comment ça a été vérifié** (pas seulement « fait
 |---|---|---|
 | [Q1](Q1-gamme.md) | La « gamme » : 3ᵉ axe de rubrique, source à définir | À arbitrer |
 | [Q2](Q2-filtre-fournisseur-margin.md) | Comportement du filtre fournisseur sur les marges | À arbitrer |
+| [Q3](Q3-fiches-fournisseur.md) | Fiches ACWA / FILTRINOV créées par l'outil : à fusionner ? | À arbitrer |
 
 ## Fait
 
 | # | Tâche | Statut |
 |---|---|---|
 | [F1](F1-entete-lot-matching.md) | En-tête de lot incohérent après import UI | Fait — 2026-07-21 |
+
+---
+
+## Périmètre couvert
+
+Ce dossier suit **le module** (`mmifournisseurprice`, RM1800). Le cadrage amont — plan en
+6 phases, inventaire des 17 fournisseurs, décisions structurantes — vit dans
+`~/projects/supplier-prices/` (`spec.md`, `decisions-to-confirm.md`). Les tâches E1..E3
+reprennent ici la part qui incombe au module.
+
+Phases 3 à 6 du plan (multi-sourcing & arbitrage achat, pricing de vente dynamique + veille
+concurrentielle, analyse marge × volume, décision stack) **ne sont pas encore ouvertes** et
+n'ont pas de tâche ici.
