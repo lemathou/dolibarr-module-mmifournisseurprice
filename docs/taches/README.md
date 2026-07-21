@@ -1,0 +1,63 @@
+# Tâches — module Tarifs Fournisseur (RM1800)
+
+Un fichier par tâche. Chaque fiche porte un **Statut** et un **Journal** qu'on met à jour au
+fur et à mesure. Le détail technique des constats est dans `../AUDIT-2026-07-21.md` ;
+les fiches ici sont le suivi.
+
+**Statuts** : `À faire` · `En cours` · `Fait` · `Bloqué` · `Abandonné`
+
+**Convention** : quand une tâche est terminée, passer le statut à `Fait`, dater, et noter dans
+le Journal le commit et **comment ça a été vérifié** (pas seulement « fait »).
+
+## Priorité 0 — prix d'achat faux
+
+| # | Tâche | Statut |
+|---|---|---|
+| [A1](A1-veto-anteriorite.md) | REPLACE_STALE ne bloque pas une grille ancienne | À faire |
+| [A2](A2-policy-obligatoire.md) | `$policy` optionnel : la fiche de revue court-circuite les garde-fous | À faire |
+| [A3](A3-supplier-ref-scope.md) | `SUPPLIER_REF` rapproche sans filtre fournisseur | À faire |
+| [A4](A4-num-echec-explicite.md) | Cellule illisible → net = catalogue silencieux | À faire |
+| [A5](A5-cle-provenance.md) | Clé de provenance incohérente lecture/écriture | À faire |
+| [A6](A6-doublons-reference.md) | Doublon de référence : écrasement silencieux | À faire |
+
+## Priorité 1 — sécurité
+
+| # | Tâche | Statut |
+|---|---|---|
+| [B1](B1-csrf.md) | CSRF absente de bout en bout | À faire |
+| [B2](B2-scope-fournisseur.md) | UPDATE/DELETE sur `rowid` client sans scope | À faire |
+| [B3](B3-filtre-entity.md) | Absence de filtre `entity` (latent) | À faire |
+
+## Priorité 2 — déploiement (bloquant prod)
+
+| # | Tâche | Statut |
+|---|---|---|
+| [C1](C1-migration-schema.md) | Aucune migration de schéma | À faire |
+| [C2](C2-cron-enregistrement.md) | Cron non enregistré + procédure de déploiement | À faire |
+| [C3](C3-auto-applied-at.md) | `auto_applied_at` posé sans consulter les erreurs | À faire |
+
+## Priorité 3 — cohérence des écrans
+
+| # | Tâche | Statut |
+|---|---|---|
+| [D](D-coherence-compteurs.md) | Compteurs, statuts et couverture (7 points) | À faire |
+
+## Chantiers
+
+| # | Tâche | Statut |
+|---|---|---|
+| [T8](T8-doc-utilisateur.md) | Documentation utilisateur & aide interactive | À cadrer |
+| [T9](T9-chaine-unique.md) | Refactor : fonction unique « traiter le lot » | À faire |
+
+## Ouverts / à arbitrer par Yann
+
+| # | Sujet | Statut |
+|---|---|---|
+| [Q1](Q1-gamme.md) | La « gamme » : 3ᵉ axe de rubrique, source à définir | À arbitrer |
+| [Q2](Q2-filtre-fournisseur-margin.md) | Comportement du filtre fournisseur sur les marges | À arbitrer |
+
+## Fait
+
+| # | Tâche | Statut |
+|---|---|---|
+| [F1](F1-entete-lot-matching.md) | En-tête de lot incohérent après import UI | Fait — 2026-07-21 |
