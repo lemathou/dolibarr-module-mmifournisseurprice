@@ -94,6 +94,20 @@ class MMIFP_Projector
 		}
 		$out['old'] = $oldPrice;
 
+		// Rapprochement croise (reference seule, sans controle du fournisseur) : on refuse de
+		// CREER une ligne tarif chez un fournisseur qui n'a pas encore ce produit. C'est ce
+		// chemin qui avait attribue le prix d'un tube de colle a une pompe a chaleur, via une
+		// reference partagee. Mettre a jour une ligne existante reste permis : dans ce cas le
+		// couple (produit, fournisseur) est deja etabli, ce n'est plus une supposition.
+		if (!$isCreate && $existingPfp == 0 && !empty($item->match_strategy)
+			&& $item->match_strategy === 'SUPPLIER_REF_XSOC') {
+			$db->query("UPDATE ".$P."mmifp_crawl_staging
+				SET needs_review = 1, review_note = '".$db->escape('Projection refusée : rapprochement par référence seule, et ce produit n\'a pas de ligne tarif chez ce fournisseur. Créer la ligne manuellement si le rapprochement est juste.')."'
+				WHERE rowid = ".((int) $item->rowid));
+			$out['status'] = 'protected';
+			return $out;
+		}
+
 		$skip = false;
 		$protected = false;
 		$stale = false; // grille plus ancienne que celle deja appliquee -> refus motive

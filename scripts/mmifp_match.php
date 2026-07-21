@@ -51,7 +51,8 @@ $stats = $matcher->matchBatch($batch_id);
 $dt = round(microtime(true) - $t0, 1);
 
 // Compteurs du batch : mis a jour par matchBatch() lui-meme (tous chemins d'appel).
-$matched   = $stats['EAN'] + $stats['REF_FOURN'] + $stats['SUPPLIER_REF'] + $stats['FUZZY_MATCH'];
+$xsoc      = isset($stats['SUPPLIER_REF_XSOC']) ? (int) $stats['SUPPLIER_REF_XSOC'] : 0;
+$matched   = $stats['EAN'] + $stats['REF_FOURN'] + $stats['SUPPLIER_REF'] + $stats['FUZZY_MATCH'] + $xsoc;
 $ambiguous = $stats['AMBIGUOUS'];
 $unmatched = $stats['UNMATCHED'];
 
@@ -60,6 +61,9 @@ print sprintf("  EAN strict      : %5d\n", $stats['EAN']);
 print sprintf("  Ref. fournisseur: %5d\n", $stats['REF_FOURN']);
 print sprintf("  Supplier_ref EF : %5d\n", $stats['SUPPLIER_REF']);
 print sprintf("  Fuzzy libelle   : %5d\n", $stats['FUZZY_MATCH']);
+if ($xsoc) {
+	print sprintf("  Ref seule (XSOC): %5d  <-- SANS controle fournisseur, a relire\n", $xsoc);
+}
 print sprintf("  -> MATCHED total: %5d\n", $matched);
 print sprintf("  AMBIGUOUS       : %5d\n", $ambiguous);
 print sprintf("  UNMATCHED       : %5d\n", $unmatched);

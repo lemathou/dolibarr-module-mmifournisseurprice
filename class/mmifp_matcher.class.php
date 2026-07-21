@@ -71,7 +71,8 @@ class MMIFP_Matcher
 	public function matchBatch($batch_id)
 	{
 		$batch_id = (int) $batch_id;
-		$stats = array('EAN' => 0, 'REF_FOURN' => 0, 'SUPPLIER_REF' => 0, 'FUZZY_MATCH' => 0, 'AMBIGUOUS' => 0, 'UNMATCHED' => 0);
+		$stats = array('EAN' => 0, 'REF_FOURN' => 0, 'SUPPLIER_REF' => 0, 'SUPPLIER_REF_XSOC' => 0,
+			'FUZZY_MATCH' => 0, 'AMBIGUOUS' => 0, 'UNMATCHED' => 0);
 
 		// --- Strategie 1 : EAN strict (1 seul produit avec ce code-barres) ---
 		$this->db->query("UPDATE ".MAIN_DB_PREFIX."mmifp_crawl_staging s
@@ -90,14 +91,40 @@ class MMIFP_Matcher
 			WHERE s.batch_id=".$batch_id." AND s.match_status='PENDING' AND s.ref_fourn IS NOT NULL AND s.ref_fourn<>''");
 		$stats['REF_FOURN'] = $this->countBy($batch_id, 'REF_FOURN');
 
-		// --- Strategie 3 : extrafield produit supplier_ref = ref_fourn (1 seul produit) ---
+		// --- Strategie 3 : extrafield produit (fk_soc_fournisseur, supplier_ref) = (fournisseur, ref) ---
+		// La paire d'extrafields porte le fournisseur par defaut du produit ET sa reference :
+		// on exige les DEUX. Sans le fournisseur, la reference seule provoque des collisions
+		// entre fournisseurs (une meme ref designant deux articles differents).
 		$this->db->query("UPDATE ".MAIN_DB_PREFIX."mmifp_crawl_staging s
-			JOIN (SELECT supplier_ref, MIN(fk_object) fk_product FROM ".MAIN_DB_PREFIX."product_extrafields
-				WHERE supplier_ref IS NOT NULL AND supplier_ref<>'' GROUP BY supplier_ref HAVING COUNT(*)=1) us
-				ON us.supplier_ref = s.ref_fourn
+			JOIN (SELECT supplier_ref, fk_soc_fournisseur, MIN(fk_object) fk_product
+				FROM ".MAIN_DB_PREFIX."product_extrafields
+				WHERE supplier_ref IS NOT NULL AND supplier_ref<>''
+				  AND fk_soc_fournisseur IS NOT NULL AND fk_soc_fournisseur<>''
+				GROUP BY supplier_ref, fk_soc_fournisseur HAVING COUNT(*)=1) us
+				ON us.supplier_ref = s.ref_fourn AND us.fk_soc_fournisseur = s.fk_soc
 			SET s.match_status='MATCHED', s.match_strategy='SUPPLIER_REF', s.fk_product=us.fk_product, s.needs_review=1
 			WHERE s.batch_id=".$batch_id." AND s.match_status='PENDING' AND s.ref_fourn IS NOT NULL AND s.ref_fourn<>''");
 		$stats['SUPPLIER_REF'] = $this->countBy($batch_id, 'SUPPLIER_REF');
+
+		// --- Strategie 3bis : reference seule, SANS le fournisseur -- DESACTIVEE PAR DEFAUT ---
+		// Rapproche sur la seule egalite des references, tous fournisseurs confondus. Ne peut
+		// tomber, par construction, que sur des produits qui n'ont PAS le fournisseur du lot
+		// (sinon les strategies 2 et 3 les auraient deja pris). Source averee de faux positifs :
+		// une pompe a chaleur s'est vu attribuer le prix d'un tube de colle partageant la
+		// reference MS125. A n'activer qu'en connaissance de cause, et jamais sans relecture.
+		// Les lignes produites sont marquees XSOC : la projection leur interdit de CREER une
+		// ligne tarif chez un fournisseur qui n'a pas encore ce produit (cf. MMIFP_Projector).
+		if (getDolGlobalInt('MMIFP_MATCH_SUPPLIER_REF_CROSS_SOC')) {
+			$this->db->query("UPDATE ".MAIN_DB_PREFIX."mmifp_crawl_staging s
+				JOIN (SELECT supplier_ref, MIN(fk_object) fk_product FROM ".MAIN_DB_PREFIX."product_extrafields
+					WHERE supplier_ref IS NOT NULL AND supplier_ref<>'' GROUP BY supplier_ref HAVING COUNT(*)=1) us
+					ON us.supplier_ref = s.ref_fourn
+				SET s.match_status='MATCHED', s.match_strategy='SUPPLIER_REF_XSOC', s.fk_product=us.fk_product,
+					s.needs_review=1,
+					s.review_note='".$this->db->escape('Rapprochement par référence seule, SANS contrôle du fournisseur : le produit n\'est pas sourcé chez ce fournisseur. À vérifier avant toute projection.')."'
+				WHERE s.batch_id=".$batch_id." AND s.match_status='PENDING' AND s.ref_fourn IS NOT NULL AND s.ref_fourn<>''");
+			$stats['SUPPLIER_REF_XSOC'] = $this->countBy($batch_id, 'SUPPLIER_REF_XSOC');
+		}
 
 		// --- Lien vers la ligne tarif existante pour les MATCHED qui n'en ont pas encore ---
 		$this->db->query("UPDATE ".MAIN_DB_PREFIX."mmifp_crawl_staging s
@@ -135,7 +162,8 @@ class MMIFP_Matcher
 	private function updateBatchCounters($batch_id, $stats)
 	{
 		$matched = (int) $stats['EAN'] + (int) $stats['REF_FOURN']
-			+ (int) $stats['SUPPLIER_REF'] + (int) $stats['FUZZY_MATCH'];
+			+ (int) $stats['SUPPLIER_REF'] + (int) $stats['FUZZY_MATCH']
+			+ (isset($stats['SUPPLIER_REF_XSOC']) ? (int) $stats['SUPPLIER_REF_XSOC'] : 0);
 
 		$this->db->query("UPDATE ".MAIN_DB_PREFIX."mmifp_crawl_batch
 			SET status='MATCHED', nb_items_matched=".$matched.",

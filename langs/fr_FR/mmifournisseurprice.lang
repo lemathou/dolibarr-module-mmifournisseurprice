@@ -88,3 +88,7 @@ ExtrafieldToolTip_product_supplier_calculated_shipping_price = Frais d'acheminem
 
 Extrafield_dt_deb_ope_fourn = Date de debut d'ope commercial fournisseur
 Extrafield_dt_fin_ope_fourn = Date de fin d'ope commercial fournisseur
+
+# RM1800 - rapprochement des tarifs importes
+MMIFP_MATCHING_INFO = Rapprochement des tarifs fournisseurs importés
+MMIFP_MATCH_SUPPLIER_REF_CROSS_SOC = <span style="color:#a00;">⚠ DÉCONSEILLÉ</span> — Rapprocher sur la référence seule, <b>sans contrôle du fournisseur</b>.<br><span class="opacitymedium small">Ne peut trouver, par construction, que des produits qui <b>ne sont pas</b> sourcés chez le fournisseur du tarif : les autres sont déjà pris par les stratégies fiables. Deux fournisseurs employant la même référence pour des articles différents, cela produit des faux rapprochements (constaté : une pompe à chaleur créditée du prix d''un tube de colle, par la référence MS125). Si vous l''activez, les lignes obtenues sont signalées pour relecture et la projection leur interdit de créer une ligne tarif.</span>
