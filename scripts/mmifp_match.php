@@ -50,14 +50,10 @@ $t0 = microtime(true);
 $stats = $matcher->matchBatch($batch_id);
 $dt = round(microtime(true) - $t0, 1);
 
-// Mise a jour des compteurs du batch
+// Compteurs du batch : mis a jour par matchBatch() lui-meme (tous chemins d'appel).
 $matched   = $stats['EAN'] + $stats['REF_FOURN'] + $stats['SUPPLIER_REF'] + $stats['FUZZY_MATCH'];
 $ambiguous = $stats['AMBIGUOUS'];
 $unmatched = $stats['UNMATCHED'];
-$db->query("UPDATE ".MAIN_DB_PREFIX."mmifp_crawl_batch
-	SET status='MATCHED', nb_items_matched=".$matched.", nb_items_ambiguous=".$ambiguous.",
-		nb_items_unmatched=".$unmatched."
-	WHERE rowid=".$batch_id);
 
 print "==== Matching batch #".$batch_id." (".$dt."s) ====\n";
 print sprintf("  EAN strict      : %5d\n", $stats['EAN']);

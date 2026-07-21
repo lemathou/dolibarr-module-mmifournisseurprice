@@ -116,7 +116,32 @@ class MMIFP_Matcher
 			SET match_status='UNMATCHED' WHERE batch_id=".$batch_id." AND match_status='PENDING'");
 		$stats['UNMATCHED'] = $this->countByStatus($batch_id, 'UNMATCHED');
 
+		// --- En-tete du lot : statut + compteurs ---
+		// Fait ici (et non chez l'appelant) pour que TOUT chemin d'appel laisse le lot
+		// coherent : l'import UI appelait matchBatch() sans mettre a jour l'en-tete, qui
+		// restait a PARSED / compteurs a zero alors que le staging etait bien rapproche.
+		$this->updateBatchCounters($batch_id, $stats);
+
 		return $stats;
+	}
+
+	/**
+	 * Reporte les compteurs de matching sur l'en-tete du lot.
+	 *
+	 * @param  int   $batch_id
+	 * @param  array $stats    Retour de matchBatch()
+	 * @return void
+	 */
+	private function updateBatchCounters($batch_id, $stats)
+	{
+		$matched = (int) $stats['EAN'] + (int) $stats['REF_FOURN']
+			+ (int) $stats['SUPPLIER_REF'] + (int) $stats['FUZZY_MATCH'];
+
+		$this->db->query("UPDATE ".MAIN_DB_PREFIX."mmifp_crawl_batch
+			SET status='MATCHED', nb_items_matched=".$matched.",
+				nb_items_ambiguous=".((int) $stats['AMBIGUOUS']).",
+				nb_items_unmatched=".((int) $stats['UNMATCHED'])."
+			WHERE rowid=".((int) $batch_id));
 	}
 
 	/**
