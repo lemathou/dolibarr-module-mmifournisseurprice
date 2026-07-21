@@ -67,6 +67,12 @@ le Journal le commit et **comment ça a été vérifié** (pas seulement « fait
 | [T8](T8-doc-utilisateur.md) | Documentation utilisateur & aide interactive | À cadrer |
 | [T9](T9-chaine-unique.md) | Refactor : fonction unique « traiter le lot » | À faire |
 
+## Méthode (transverse — à déplacer vers le projet PM)
+
+| # | Sujet | Statut |
+|---|---|---|
+| [M1](M1-methode-etapes-cdc.md) | Comment travailler les étapes d'un CDC | À affiner |
+
 ## Ouverts / à arbitrer par Yann
 
 | # | Sujet | Statut |
