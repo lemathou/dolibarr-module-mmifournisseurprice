@@ -13,10 +13,13 @@ Regroupe 7 points de même nature. Peut être éclaté en tâches distinctes si 
 - [ ] **D3** `coverage()` annonce **22 « Obsolète » pour 22 lignes rigoureusement à jour**
   (lot #13), parce que `set_schedule` réécrit `b.effective_date` rétroactivement sans
   réconcilier le journal. L'écran invite alors à reprojeter — le geste qui déclenche A1.
-- [ ] **D4** Le court-circuit par empreinte ne regarde jamais le prix réel : une retouche
+- [x] **D4** ✅ **Fait 2026-07-21** (`1577c60`) — le court-circuit par empreinte ne regardait jamais le prix réel : une retouche
   manuelle est annoncée « déjà à jour », sans signalement.
   `MMIFP_PriceJournal::currentPrice()` existe, est documentée pour cet usage, et **n'est
   appelée nulle part** — contrôle oublié au branchement.
+      → Le garde-fou retouche manuelle est remonté **avant** le raccourci par empreinte.
+      Reproduit puis vérifié en dev : un prix corrigé hors outil est désormais `protected`
+      et signalé (`needs_review` + motif), au lieu d'être annoncé « déjà à jour » en silence.
 - [ ] **D5** L'import UI n'appelle jamais `MMIFP_Pricing::applyToBatch()`, contrairement à la
   chaîne CLI → hausses fournisseur non répercutées, journal mal qualifié
   (« catalogue » pour un net négocié). Recouvre T9.
@@ -29,3 +32,4 @@ Regroupe 7 points de même nature. Peut être éclaté en tâches distinctes si 
 
 ## Journal
 - 2026-07-21 — identifiés par l'audit, D1/D3 confirmés par mesure en base.
+- 2026-07-21 — D4 corrigé en même temps que A1/A2 (même bloc de code).

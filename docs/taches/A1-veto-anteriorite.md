@@ -1,6 +1,6 @@
 # A1 — REPLACE_STALE ne bloque pas une grille ancienne
 
-**Statut** : À faire · **Priorité** : P0 · **Effet** : prix d'achat faux en base
+**Statut** : **Fait** — 2026-07-21 · commit `1577c60` · **Priorité** : P0 · **Effet** : prix d'achat faux en base
 
 ## Ce qui est cassé
 `class/mmifp_projector.class.php:113-119`. Le saut n'a lieu que si la grille en base est plus
@@ -28,3 +28,9 @@ prix différent → **refus**, prix inchangé, motif tracé. Ce cas n'avait jama
 
 ## Journal
 - 2026-07-21 — identifié par l'audit, confirmé par lecture du code.
+- 2026-07-21 — **corrigé** (`1577c60`). L'antériorité devient un veto à part entière, avec un
+  statut `stale` distinct propagé jusqu'aux écrans et aux sorties CLI (le refus était muet).
+  Vérifié en dev sur les 4 cas, dont **celui qui n'avait jamais été joué** : grille plus
+  ancienne + prix différent → 4 refusées, prix inchangé, aucune ligne de journal écrite.
+  Contrôles négatifs : grille plus récente → applique ; rejeu → saute ; retouche → protège.
+  Base restaurée à l'identique après test.

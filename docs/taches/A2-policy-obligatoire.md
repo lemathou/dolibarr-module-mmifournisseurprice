@@ -1,6 +1,6 @@
 # A2 — `$policy` optionnel : la fiche de revue court-circuite les garde-fous
 
-**Statut** : À faire · **Priorité** : P0 · **Effet** : retouche manuelle écrasée
+**Statut** : **Fait** — 2026-07-21 · commit `1577c60` · **Priorité** : P0 · **Effet** : retouche manuelle écrasée
 
 ## Ce qui est cassé
 `mmifp_staging_card.php:143` appelle `applyPriceToProduct()` sans le 9ᵉ argument `$policy`,
@@ -27,3 +27,9 @@ Depuis la fiche unitaire : une ligne dont le prix vif a été retouché hors out
 
 ## Journal
 - 2026-07-21 — identifié par l'audit, confirmé par lecture du code.
+- 2026-07-21 — **corrigé** (`1577c60`). `MMIFP_Projector::batchPolicy()` charge la politique
+  depuis le lot quand l'appelant ne la fournit pas ; elle ne vaut jamais `null`. Un
+  `apply_mode` inconnu (ex. `INCREMENT`, autorisé par le schéma) retombe sur `REPLACE_STALE`
+  au lieu de traverser sans garde-fou — le défaut n'est plus le comportement le plus
+  destructeur. `mmifp_staging_card.php` distingue désormais les messages `stale` et
+  `protected`, au lieu d'annoncer « Tarif projeté » pour tout statut autre que `skipped`.

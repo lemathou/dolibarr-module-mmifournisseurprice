@@ -13,8 +13,8 @@ le Journal le commit et **comment ça a été vérifié** (pas seulement « fait
 
 | # | Tâche | Statut |
 |---|---|---|
-| [A1](A1-veto-anteriorite.md) | REPLACE_STALE ne bloque pas une grille ancienne | À faire |
-| [A2](A2-policy-obligatoire.md) | `$policy` optionnel : la fiche de revue court-circuite les garde-fous | À faire |
+| [A1](A1-veto-anteriorite.md) | REPLACE_STALE ne bloque pas une grille ancienne | **Fait** |
+| [A2](A2-policy-obligatoire.md) | `$policy` optionnel : la fiche de revue court-circuite les garde-fous | **Fait** |
 | [A3](A3-supplier-ref-scope.md) | `SUPPLIER_REF` rapproche sans filtre fournisseur | À faire |
 | [A4](A4-num-echec-explicite.md) | Cellule illisible → net = catalogue silencieux | À faire |
 | [A5](A5-cle-provenance.md) | Clé de provenance incohérente lecture/écriture | À faire |
@@ -40,7 +40,7 @@ le Journal le commit et **comment ça a été vérifié** (pas seulement « fait
 
 | # | Tâche | Statut |
 |---|---|---|
-| [D](D-coherence-compteurs.md) | Compteurs, statuts et couverture (7 points) | À faire |
+| [D](D-coherence-compteurs.md) | Compteurs, statuts et couverture (7 points) | 1/7 (D4 fait) |
 
 ## Ingestion fournisseurs (métier)
 
