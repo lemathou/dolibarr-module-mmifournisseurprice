@@ -189,6 +189,47 @@ class MMIFP_SupplierConfig
 				),
 			),
 
+			// CF GROUP a 4 divisions aux structures DIFFERENTES (pas un clone de DEL) :
+			// DEL (ci-dessus) ; AQX et SUR MESURE = net-par-ligne mais feuilles/colonnes
+			// distinctes -> une config par division, toutes resolues sur la meme societe
+			// via societe_like. CAB = matrice configurateur (hors net-par-ligne) : non
+			// traite ici, decision Yann. Codes alphanumeriques (compat page web GETPOST aZ09).
+			'CFGROUPAQX' => array(
+				'parser_name'             => 'cfgroup_aqx_xlsx',
+				'supplier_code'           => 'CFGROUP',
+				'societe_like'            => 'CF GROUP%',
+				'supports_regex'          => '/aqualux|aqx|equipement/i',
+				'sheet'                   => array('mode' => 'title', 'title' => 'Equipement'),
+				'section_carry'           => true,
+				'skip_zero_price'         => true,
+				'discount_category_field' => null,
+				'fields' => array(
+					'ref'       => array(array('has' => array('REFERENCE'))),
+					'ean'       => array(array('equals' => 'EAN')),
+					'label'     => array(array('has' => array('LIBELLE'))),
+					'catalog'   => array(array('has' => array('PRIX BRUT'))),
+					'remise'    => array(array('equals' => 'REMISE')),
+					'net'       => array(array('has' => array('PRIX NET'))),
+					'transport' => array(array('has' => array('PORT'))),
+				),
+			),
+
+			'CFGROUPSM' => array(
+				'parser_name'             => 'cfgroup_sm_xlsx',
+				'supplier_code'           => 'CFGROUP',
+				'societe_like'            => 'CF GROUP%',
+				'supports_regex'          => '/sur.?mesure|outillage/i',
+				'sheet'                   => array('mode' => 'title', 'title' => 'prix net'),
+				'section_carry'           => false,
+				'skip_zero_price'         => true,
+				'discount_category_field' => null,
+				'fields' => array(
+					'ref'   => array(array('has' => array('REFERENCE'))),
+					'label' => array(array('has' => array('DESIGNATION'))),
+					'net'   => array(array('has' => array('PRIX NET'))),
+				),
+			),
+
 			'POOLSTAR' => array(
 				'parser_name'             => 'poolstar_xlsx',
 				'supplier_code'           => 'POOLSTAR',
