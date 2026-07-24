@@ -45,7 +45,11 @@ if (!$r['ok']) {
 	exit(1);
 }
 
-print "Batch #".$batch_id." (fk_soc=".$r['fk_soc']."), millesime ".$validYear.($doReset ? " (reset)" : "")."\n";
+$yearUsed = isset($r['valid_year']) ? $r['valid_year'] : $validYear;
+print "Batch #".$batch_id." (fk_soc=".$r['fk_soc']."), millesime ".$yearUsed.($doReset ? " (reset)" : "")."\n";
+if (!empty($r['year_overridden'])) {
+	print "  [D6] Annee demandee ".$r['year_overridden']['asked']." ignoree : le lot est du millesime ".$r['year_overridden']['used'].".\n";
+}
 print "Hausse active : ".($r['hike_date'] ?: 'aucune')."\n";
 print "----------------------------------------\n";
 print "Prix net de base :\n";

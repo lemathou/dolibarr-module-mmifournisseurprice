@@ -66,8 +66,9 @@ print "---------------------------------------------------------\n";
 
 $r = MMIFP_Projector::projectBatch($db, $user, $conf, $batch_id);
 
-// Mise a jour du compteur du lot
-$db->query("UPDATE ".$P."mmifp_crawl_batch SET nb_items_projected = ".((int) $r['applied'])." WHERE rowid = ".$batch_id);
+// D1 (RM1800) : le compteur d'entete est desormais reporte DANS projectBatch()
+// (nb_items_projected = nombre de lignes PROJECTED, idempotent au rejeu). Le report
+// local est supprime : il valait $r['applied'] et retombait a 0 a chaque rejeu.
 
 print "Appliquees (ecrites) : ".$r['applied']."\n";
 print "Sautees (intactes)   : ".$r['skipped']."\n";

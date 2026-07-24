@@ -56,14 +56,19 @@ $P = MAIN_DB_PREFIX;
 $user = new User($db);
 $user->fetch(1);
 
-// Millesime de la grille de reference + date de hausse en vigueur
-$rb = $db->query("SELECT s.nom, b.valid_year, b.grid_label FROM ".$P."mmifp_crawl_batch b
+// Millesime + DATE D'EFFET de la grille de reference + date de hausse en vigueur
+$rb = $db->query("SELECT s.nom, b.valid_year, b.effective_date, b.grid_label FROM ".$P."mmifp_crawl_batch b
 	LEFT JOIN ".$P."societe s ON s.rowid = b.fk_soc WHERE b.rowid = ".$ref_batch);
 if (!$rb || !($ob = $db->fetch_object($rb))) {
 	print "Lot de reference #".$ref_batch." introuvable.\n";
 	exit(1);
 }
 $refYear = (int) $ob->valid_year;
+// D7 (RM1800) : la provenance canonique est la DATE D'EFFET (chaine), pas le millesime
+// (entier). Le projector estampille fingerprint($effDate, ...) ; sans cette date, le
+// reconcile produisait des empreintes non comparables (entier vs chaine) et n'ecrivait
+// pas effective_date au journal.
+$effDate = !empty($ob->effective_date) ? $ob->effective_date : null;
 $hikeDate = null;
 $rh = $db->query("SELECT MAX(effective_date) d FROM ".$P."mmifp_supplier_hike
 	WHERE fk_soc = ".$fk_soc." AND effective_date <= '".$db->idate(dol_now())."'");
@@ -135,7 +140,10 @@ while (($r = $db->fetch_object($rl))) {
 
 	// Estampille de provenance (prix inchange : old == new)
 	if ($doApply && $status !== 'ANTERIEUR') {
-		$fp = MMIFP_PriceJournal::fingerprint($stampYear, $stampHike, $live);
+		// D7 : meme provenance que le projector -> date d'effet en chaine si connue,
+		// sinon repli sur le millesime. Rend les empreintes comparables entre reconcile
+		// et projection.
+		$fp = MMIFP_PriceJournal::fingerprint($effDate !== null ? $effDate : $stampYear, $stampHike, $live);
 		$lastFp = MMIFP_PriceJournal::lastFingerprint($db, (int) $r->pfp_id);
 		if ($lastFp !== $fp) {
 			$label = ($status === 'A_JOUR')
@@ -152,6 +160,7 @@ while (($r = $db->fetch_object($rl))) {
 				'source_type'  => 'QUALIFY',
 				'source_label' => $label,
 				'valid_year'   => $stampYear,
+				'effective_date' => $effDate,
 				'hike_date'    => $stampHike,
 				'old_price'    => $live,
 				'new_price'    => $live,

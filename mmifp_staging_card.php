@@ -173,6 +173,13 @@ if ($canwrite && ($action == 'do_create' || $action == 'do_project')) {
 	}
 }
 
+// D2 (RM1800) : apres toute action d'arbitrage, l'en-tete du lot est resynchronise sur
+// la realite ligne a ligne. Sans ceci, arbitrer des lignes laissait l'accueil afficher
+// les anciens compteurs (ex. N ambigues deja traitees).
+if ($canwrite && $item && in_array($action, array('do_ignore', 'do_reset', 'do_link', 'do_create', 'do_project'), true)) {
+	MMIFP_Projector::refreshBatchCounters($db, (int) $item->batch_id);
+}
+
 /*
  * Affichage
  */

@@ -49,13 +49,27 @@ class MMIFP_Pricing
 		$out = array('ok' => false, 'error' => '', 'fk_soc' => 0, 'hike_date' => null,
 			'net' => array(), 'hike' => array(), 'missing' => array(), 'total' => 0);
 
-		$resb = $db->query("SELECT fk_soc FROM ".$P."mmifp_crawl_batch WHERE rowid = ".$batch_id);
+		$resb = $db->query("SELECT fk_soc, valid_year FROM ".$P."mmifp_crawl_batch WHERE rowid = ".$batch_id);
 		if (!$resb || !($ob = $db->fetch_object($resb))) {
 			$out['error'] = 'Lot #'.$batch_id.' introuvable.';
 			return $out;
 		}
 		$fk_soc = (int) $ob->fk_soc;
 		$out['fk_soc'] = $fk_soc;
+
+		// D6 (RM1800) : la retarification se fait sur l'annee du LOT, jamais sur celle
+		// passee par l'appelant. Sinon un recalcul avec une autre annee (l'annee civile
+		// par defaut des boutons UI) vide le staging via $reset puis ne le re-tarife pas :
+		// les jointures NEGOTIATED/GRID portent sur valid_year et ne trouvent rien -> lot
+		// vide de ses prix nets, non projetable, sans message. On corrige et on le signale.
+		$batchYear = (int) $ob->valid_year;
+		if ($batchYear > 0) {
+			if ($validYear && $validYear !== $batchYear) {
+				$out['year_overridden'] = array('asked' => $validYear, 'used' => $batchYear);
+			}
+			$validYear = $batchYear;
+		}
+		$out['valid_year'] = $validYear;
 
 		if ($reset) {
 			$db->query("UPDATE ".$P."mmifp_crawl_staging

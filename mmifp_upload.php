@@ -39,6 +39,7 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_supplier_config.class.php';
 require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_ingestor.class.php';
 require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_matcher.class.php';
+require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_pricing.class.php';
 
 $langs->loadLangs(array('main', 'companies', 'products'));
 
@@ -142,11 +143,29 @@ if ($action == 'ingest' && $canwrite) {
 	$mstats = $matcher->matchBatch($r['batch_id']);
 	$matched = (int) $mstats['EAN'] + (int) $mstats['REF_FOURN'] + (int) $mstats['SUPPLIER_REF'] + (int) $mstats['FUZZY_MATCH'];
 
+	// D5 (RM1800) : l'import UI faisait ingest + match mais SAUTAIT l'etape pricing que
+	// mene la chaine complete. Consequences : la source du net n'etait pas qualifiee
+	// (price_net_source NULL -> journal etiquete "catalogue" pour un net negocie) et la
+	// hausse en vigueur n'etait jamais repercutee (price_net_ht_post_hike NULL). On la
+	// mene ici, sans reset (les nets ecrits a l'ingestion sont conserves, la source est
+	// posee et la hausse active appliquee). La projection reste differee (manuelle/cron).
+	// L'annee de retarification est celle du lot (garde-fou D6 dans applyToBatch).
+	$pr = MMIFP_Pricing::applyToBatch($db, $r['batch_id'], (int) substr($effDate, 0, 4), false);
+	if (empty($pr['ok'])) {
+		setEventMessages('Tarification partielle : '.$pr['error'], null, 'warnings');
+	}
+
 	@dol_delete_file($path); // le fichier temporaire a joue son role
 	dol_syslog('mmifp_upload: import '.$code.' lot #'.$r['batch_id'].' (effet '.$effDate.', auto='.$autoApply.') par user '.$user->id, LOG_INFO);
 
+	$hikeMsg = '';
+	if (!empty($pr['hike'])) {
+		$hn = 0;
+		foreach ($pr['hike'] as $h) { $hn += (int) $h['n']; }
+		if ($hn > 0) { $hikeMsg = ', hausse en vigueur appliquée sur '.$hn.' ligne(s)'; }
+	}
 	$msg = 'Import '.$soc['nom'].' (lot #'.$r['batch_id'].', application '.$effDate.') : '.$r['inserted'].' ligne(s), '
-		.$r['neg'].' prix négocié(s), '.$matched.' rapproché(s)'.($mstats['AMBIGUOUS'] ? ', '.$mstats['AMBIGUOUS'].' à arbitrer' : '').'. ';
+		.$r['neg'].' prix négocié(s), '.$matched.' rapproché(s)'.($mstats['AMBIGUOUS'] ? ', '.$mstats['AMBIGUOUS'].' à arbitrer' : '').$hikeMsg.'. ';
 	$msg .= $autoApply
 		? 'Projection automatique programmée le '.$effDate.' (lignes rapprochées) — non appliquée pour l\'instant.'
 		: 'À projeter manuellement depuis le journal.';

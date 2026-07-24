@@ -332,18 +332,52 @@ class MMIFP_Projector
 	 * @param  int    $batch_id
 	 * @return array  ['A_JOUR'=>int,'OBSOLETE'=>int,'A_PROJETER'=>int,'NON_RAPPROCHE'=>int,'A_ARBITRER'=>int,'total'=>int]
 	 */
+	/**
+	 * Recompte les compteurs d'en-tete d'un lot A PARTIR de la base (pas de stats en
+	 * memoire). Idempotent. D2 (RM1800) : l'arbitrage ligne a ligne (fiche staging)
+	 * changeait des match_status sans jamais retoucher l'en-tete -> l'accueil continuait
+	 * d'afficher N ambigues apres qu'on les avait toutes arbitrees. On rappelle ceci
+	 * apres chaque action d'arbitrage. Meme famille que F1/D1 : le report vit pres de la
+	 * verite ligne a ligne, pas dans chaque appelant.
+	 *
+	 * Ne touche PAS au statut du lot (un lot projete ne doit pas repasser MATCHED par un
+	 * simple arbitrage).
+	 *
+	 * @param  DoliDB $db
+	 * @param  int    $batch_id
+	 * @return void
+	 */
+	public static function refreshBatchCounters($db, $batch_id)
+	{
+		$P = MAIN_DB_PREFIX;
+		$batch_id = (int) $batch_id;
+		$db->query("UPDATE ".$P."mmifp_crawl_batch SET
+				nb_items_matched   = (SELECT COUNT(*) FROM ".$P."mmifp_crawl_staging
+					WHERE batch_id = ".$batch_id." AND match_status IN ('MATCHED','PROJECTED')),
+				nb_items_ambiguous = (SELECT COUNT(*) FROM ".$P."mmifp_crawl_staging
+					WHERE batch_id = ".$batch_id." AND match_status = 'AMBIGUOUS'),
+				nb_items_unmatched = (SELECT COUNT(*) FROM ".$P."mmifp_crawl_staging
+					WHERE batch_id = ".$batch_id." AND match_status = 'UNMATCHED'),
+				nb_items_projected = (SELECT COUNT(*) FROM ".$P."mmifp_crawl_staging
+					WHERE batch_id = ".$batch_id." AND match_status = 'PROJECTED')
+			WHERE rowid = ".$batch_id);
+	}
+
 	public static function coverage($db, $batch_id)
 	{
 		$P = MAIN_DB_PREFIX;
 		$cov = array('A_JOUR' => 0, 'OBSOLETE' => 0, 'A_PROJETER' => 0, 'NON_RAPPROCHE' => 0, 'A_ARBITRER' => 0, 'total' => 0);
-		// "A jour" = la derniere application journalisee de la ligne porte la meme date
-		// d'effet que le lot (provenance par date) et le bon prix.
+		// "A jour" = la derniere application journalisee de la ligne porte le bon PRIX.
+		// D3 (RM1800) : on ne compare plus la date d'effet. set_schedule reecrit
+		// b.effective_date apres coup sans toucher au journal (et il ne DOIT pas y toucher :
+		// c'est un log d'audit). Comparer les dates classait alors "Obsolete" des lignes au
+		// bon prix, ce qui invitait a reprojeter -> declenchait le veto d'anteriorite A1.
+		// "Obsolete" veut desormais dire une seule chose de verifiable : le prix differe.
 		$sql = "SELECT CASE
 				WHEN s.price_net_ht IS NULL THEN 'A_ARBITRER'
 				WHEN s.fk_product IS NULL THEN 'NON_RAPPROCHE'
 				WHEN j.rowid IS NULL THEN 'A_PROJETER'
-				WHEN j.effective_date <=> b.effective_date
-					AND ABS(j.new_price_ht - COALESCE(s.price_net_ht_post_hike, s.price_net_ht)) < 0.01 THEN 'A_JOUR'
+				WHEN ABS(j.new_price_ht - COALESCE(s.price_net_ht_post_hike, s.price_net_ht)) < 0.01 THEN 'A_JOUR'
 				ELSE 'OBSOLETE'
 			END AS coverage, COUNT(*) n
 			FROM ".$P."mmifp_crawl_staging s
@@ -454,6 +488,17 @@ class MMIFP_Projector
 				}
 			}
 		}
+
+		// D1 (RM1800) : le report d'en-tete vit ICI, comme F1 l'a fait pour le matching.
+		// Avant, seul le script CLI touchait nb_items_projected et seul le cron posait le
+		// statut -> une projection par l'UI laissait l'entete a 0/MATCHED alors que des
+		// lignes etaient projetees. On aligne le compteur sur la realite ligne a ligne :
+		// exactement le nombre de lignes que la fiche staging montre comme "Projeté".
+		$db->query("UPDATE ".$P."mmifp_crawl_batch SET nb_items_projected = (
+				SELECT COUNT(*) FROM ".$P."mmifp_crawl_staging
+				WHERE batch_id = ".$batch_id." AND match_status = 'PROJECTED')
+			WHERE rowid = ".$batch_id);
+
 		return $res;
 	}
 
