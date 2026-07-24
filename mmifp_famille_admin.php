@@ -21,6 +21,12 @@
  * \brief   Administration de la taxonomie famille/gamme + remise par famille (RM1800).
  */
 
+// B1 (RM1800) : force le controle de jeton CSRF meme si MAIN_SECURITY_CSRF_WITH_TOKEN=0 cote
+// instance. Des lors, toute requete portant 'action'/'massaction' (POST ou GET) exige un jeton
+// valide (voir main.inc.php:553 et 584). Les formulaires du module emettent deja newToken().
+if (!defined('CSRFCHECK_WITH_TOKEN')) {
+	define('CSRFCHECK_WITH_TOKEN', '1');
+}
 require_once 'main_load.inc.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
 require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_pricing.class.php';
@@ -81,9 +87,13 @@ if ($action == 'save' && $canwrite) {
 		}
 		$gl = isset($gammes[$rowid]) ? "'".$db->escape(trim($gammes[$rowid]))."'" : 'gamme_label';
 		$nt = isset($notes[$rowid]) ? (trim($notes[$rowid]) === '' ? 'NULL' : "'".$db->escape(trim($notes[$rowid]))."'") : 'note';
+		// B2 (RM1800) : maj contrainte au fournisseur/annee affiches et a l'entite courante.
+		// Un rowid hors de la liste montree (autre fournisseur, autre millesime, autre entite)
+		// est un no-op.
 		$sql = "UPDATE ".$P."mmifp_supplier_famille
 			SET remise = ".$remsql.", gamme_label = ".$gl.", note = ".$nt.", tms = CURRENT_TIMESTAMP
-			WHERE rowid = ".$rowid;
+			WHERE rowid = ".$rowid." AND fk_soc = ".((int) $socid)
+			." AND valid_year = ".((int) $year)." AND entity = ".((int) $conf->entity);
 		if ($db->query($sql)) {
 			$nb++;
 		}
@@ -114,7 +124,8 @@ if ($search_code) {
 $sql = "SELECT f.rowid, f.code_famille, f.label_famille, f.gamme_code, f.gamme_label, f.remise, f.note,
 	(SELECT COUNT(*) FROM ".$P."mmifp_crawl_staging s WHERE s.fk_soc = f.fk_soc AND s.discount_category = f.code_famille) nb_lignes
 	FROM ".$P."mmifp_supplier_famille f
-	WHERE f.fk_soc = ".((int) $socid)." AND f.valid_year = ".((int) $year).$wheremiss."
+	WHERE f.fk_soc = ".((int) $socid)." AND f.valid_year = ".((int) $year)."
+	AND f.entity IN (".getEntity('societe').")".$wheremiss."
 	ORDER BY f.gamme_code, f.code_famille";
 $resql = $db->query($sql);
 

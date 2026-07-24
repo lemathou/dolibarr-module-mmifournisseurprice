@@ -21,6 +21,12 @@
  * \brief   Administration des regles de hausse tarifaire fournisseur (RM1800).
  */
 
+// B1 (RM1800) : force le controle de jeton CSRF meme si MAIN_SECURITY_CSRF_WITH_TOKEN=0 cote
+// instance. Des lors, toute requete portant 'action'/'massaction' (POST ou GET) exige un jeton
+// valide (voir main.inc.php:553 et 584). Les formulaires du module emettent deja newToken().
+if (!defined('CSRFCHECK_WITH_TOKEN')) {
+	define('CSRFCHECK_WITH_TOKEN', '1');
+}
 require_once 'main_load.inc.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
 require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_pricing.class.php';
@@ -74,7 +80,10 @@ if ($action == 'save' && $canwrite) {
 	foreach ($pct as $rowid => $v) {
 		$rowid = (int) $rowid;
 		if (!empty($delete[$rowid])) {
-			$db->query("DELETE FROM ".$P."mmifp_supplier_hike WHERE rowid = ".$rowid);
+			// B2 (RM1800) : contraint la suppression au fournisseur affiche et a l'entite
+			// courante. Un rowid appartenant a un autre fournisseur/entite est un no-op.
+			$db->query("DELETE FROM ".$P."mmifp_supplier_hike WHERE rowid = ".$rowid
+				." AND fk_soc = ".((int) $socid)." AND entity = ".((int) $conf->entity));
 			$nbd++;
 			continue;
 		}
@@ -89,10 +98,12 @@ if ($action == 'save' && $canwrite) {
 			continue; // date invalide -> on saute
 		}
 		$lb = isset($label[$rowid]) ? trim($label[$rowid]) : '';
+		// B2 (RM1800) : maj contrainte au fournisseur affiche et a l'entite courante.
 		$sql = "UPDATE ".$P."mmifp_supplier_hike SET scope_type='".$db->escape($st)."',
 			scope_value='".$db->escape($sv)."', hike_pct=".((float) $hp).",
 			effective_date='".$db->escape($ed)."', label=".($lb === '' ? 'NULL' : "'".$db->escape($lb)."'").",
-			tms=CURRENT_TIMESTAMP WHERE rowid=".$rowid;
+			tms=CURRENT_TIMESTAMP WHERE rowid=".$rowid
+			." AND fk_soc = ".((int) $socid)." AND entity = ".((int) $conf->entity);
 		if ($db->query($sql)) {
 			$nbu++;
 		}
@@ -136,8 +147,11 @@ if ($action == 'recalc' && $canwrite && $batchid > 0) {
 }
 
 // --- Chargement des regles ---
+// B3 (RM1800) : la liste filtre l'entite, comme la contrainte d'ecriture -> ce qui est
+// affiche est exactement ce qui est modifiable.
 $sql = "SELECT rowid, effective_date, scope_type, scope_value, hike_pct, label
 	FROM ".$P."mmifp_supplier_hike WHERE fk_soc = ".((int) $socid)."
+	AND entity IN (".getEntity('societe').")
 	ORDER BY effective_date DESC, FIELD(scope_type,'FAMILLE','GAMME','DEFAULT'), scope_value";
 $resql = $db->query($sql);
 

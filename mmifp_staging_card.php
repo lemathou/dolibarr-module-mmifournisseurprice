@@ -21,6 +21,12 @@
  * \brief   Fiche de revue d'une ligne de staging : arbitrage matching + creation produit + projection tarif (RM1800).
  */
 
+// B1 (RM1800) : force le controle de jeton CSRF meme si MAIN_SECURITY_CSRF_WITH_TOKEN=0 cote
+// instance. Des lors, toute requete portant 'action'/'massaction' (POST ou GET) exige un jeton
+// valide (voir main.inc.php:553 et 584). Les formulaires du module emettent deja newToken().
+if (!defined('CSRFCHECK_WITH_TOKEN')) {
+	define('CSRFCHECK_WITH_TOKEN', '1');
+}
 require_once 'main_load.inc.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
 require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
@@ -52,9 +58,12 @@ $form = new Form($db);
  */
 function mmifp_load_staging($db, $id)
 {
+	// B3 (RM1800) : filtre d'entite, aligne sur la liste staging (mmifp_staging.php).
+	// La fiche etant chargee ici avant tout, un rowid hors entite -> $item null ->
+	// accessforbidden() plus bas, ce qui verrouille aussi les actions do_* de la page.
 	$sql = "SELECT s.*, soc.nom as socname FROM ".MAIN_DB_PREFIX."mmifp_crawl_staging s
 		LEFT JOIN ".MAIN_DB_PREFIX."societe soc ON soc.rowid = s.fk_soc
-		WHERE s.rowid = ".((int) $id);
+		WHERE s.rowid = ".((int) $id)." AND s.entity IN (".getEntity('societe').")";
 	$res = $db->query($sql);
 	return ($res && $db->num_rows($res)) ? $db->fetch_object($res) : null;
 }

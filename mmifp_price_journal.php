@@ -21,6 +21,12 @@
  * \brief   Journal des applications de prix + rapport de couverture d'un lot (RM1800).
  */
 
+// B1 (RM1800) : force le controle de jeton CSRF meme si MAIN_SECURITY_CSRF_WITH_TOKEN=0 cote
+// instance. Des lors, toute requete portant 'action'/'massaction' (POST ou GET) exige un jeton
+// valide (voir main.inc.php:553 et 584). Les formulaires du module emettent deja newToken().
+if (!defined('CSRFCHECK_WITH_TOKEN')) {
+	define('CSRFCHECK_WITH_TOKEN', '1');
+}
 require_once 'main_load.inc.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
 require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_projector.class.php';
