@@ -121,6 +121,33 @@ class MMIFP_SupplierConfig
 				),
 			),
 
+			// APF "update" (fichier UPDATE-APF-...) : MEME structure que le catalogue APF, mais
+			// avec une colonne M "Prix majore" en plus = nouveau prix d'achat (formule =K x taux,
+			// confirme par Yann : base sur le prix d'achat). Le seul changement vs 'APF' est donc
+			// le NET, lu en colonne M au lieu de K ("Prix remise"). Code alphanumerique (page web).
+			'APFUPDATE' => array(
+				'parser_name'             => 'apf_update_xlsx',
+				'supplier_code'           => 'APF',
+				'societe_like'            => 'APF%',
+				'supports_regex'          => '/apf.*(update|maj)|update.*apf/i',
+				'sheet'                   => array('mode' => 'first'),
+				'section_carry'           => false,
+				'discount_category_field' => 'fam_code',
+				'fields' => array(
+					'ref'            => array(array('has' => array('REFERENCE'))),
+					'net'            => array(array('has' => array('PRIX MAJORE'))),
+					'catalog'        => array(array('has' => array('PRIX PUBLIC'))),
+					'remise'         => array(array('equals' => 'REMISE')),
+					'label'          => array(array('has' => array('DESIGNATION'))),
+					'fam_code'       => array(array('has' => array('CODE FAMILLE'))),
+					'grande_famille' => array(array('has' => array('CENTRALISATRICE'))),
+					'fam_label'      => array(array('equals' => 'FAMILLE')),
+					'weight_gross'   => array(array('has' => array('POIDS BRUT'))),
+					'weight_net'     => array(array('has' => array('POIDS NET'))),
+					'unite'          => array(array('equals' => 'UNITE')),
+				),
+			),
+
 			'HYDRALIANS' => array(
 				'parser_name'             => 'hydralians_xlsx',
 				'supplier_code'           => 'HYDRALIANS',
