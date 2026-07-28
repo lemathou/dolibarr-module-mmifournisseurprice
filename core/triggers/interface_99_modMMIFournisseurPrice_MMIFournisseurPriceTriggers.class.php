@@ -113,7 +113,6 @@ class InterfaceMMIFournisseurPriceTriggers extends DolibarrTriggers
 			return call_user_func($callback, $action, $object, $user, $langs, $conf);
 		};
 		
-		//var_dump($action);
 		// Or you can execute some code here
 		switch ($action) {
 			// Products
@@ -152,7 +151,6 @@ class InterfaceMMIFournisseurPriceTriggers extends DolibarrTriggers
 				if (!empty($conf->global->MMIFOURNISSEURPRICE_AUTOCALCULATE_ORDERS)) {
 					$this->commande_fournisseur_calc($object);
 				}
-				//var_dump($object);
 				//return -1;
 				break;
 
@@ -207,14 +205,12 @@ class InterfaceMMIFournisseurPriceTriggers extends DolibarrTriggers
 				GROUP BY ol.fk_product, o.fk_soc, o.rowid';
 		//echo '<p>'.$sql.'</p>';
 		$q = $this->db->query($sql);
-		//var_dump($q);
 		
 		// Total par fournisseur !
 		$total_ht = [];
 		// Liste par fournisseur, des lignes qui nous intéressent dans les commandes
 		$c = [];
 		while($r=$q->fetch_object()) {
-			//var_dump($r);
 			if (!isset($total_ht[$r->rowid]))
 				$total_ht[$r->rowid] = 0;
 			$total_ht[$r->rowid] += $r->total_ht;
@@ -227,8 +223,6 @@ class InterfaceMMIFournisseurPriceTriggers extends DolibarrTriggers
 				$c[$r->fk_soc.'-'.$r->fk_product] = [];
 			$c[$r->fk_soc.'-'.$r->fk_product][] = $r;
 		}
-		//var_dump($c);
-		//var_dump($total_ht);
 		
 		$product = new Product($this->db);
 		
@@ -254,9 +248,7 @@ class InterfaceMMIFournisseurPriceTriggers extends DolibarrTriggers
 			}
 			$l[$key] = $row;
 		}
-		//var_dump($l);
 		foreach($l as &$r) {
-			//var_dump($r);
 			$product_shipping_price_unit = round($r['shipping_price']/$r['qty'], 5);
 			
 			$productfournisseurprice->fetch($r['fk_product_fournisseur_price']);
@@ -264,7 +256,6 @@ class InterfaceMMIFournisseurPriceTriggers extends DolibarrTriggers
 			$productfournisseurprice->array_options['options_shipping_calculated_price'] = $product_shipping_price_unit;
 			$productfournisseurprice->update($user);
 		}
-		//var_dump($l);
 
 		return true;
 	}
@@ -275,11 +266,10 @@ class InterfaceMMIFournisseurPriceTriggers extends DolibarrTriggers
 
 		$product = new Product($this->db);
 		$product->fetch($product_id);
-		//var_dump($product->cost_price);
+
 		$product_fourn = new ProductFournisseur($this->db);
 
 		$product_fourn_list = $product_fourn->list_product_fournisseur_price($product_id);
-		//var_dump($product_fourn_list);
 		if (empty($product_fourn_list))
 			return;
 
@@ -294,15 +284,12 @@ class InterfaceMMIFournisseurPriceTriggers extends DolibarrTriggers
 				continue;
 			$productfournisseurprice->fetch($product_fourn_elem->product_fourn_price_id);
 			//$productfournisseurprice->fetch_optionals();
-			//var_dump($fourn_shipping_cost_price+$fourn_unit_price, $productfournisseurprice->unitprice, $productfournisseurprice->array_options, $productfournisseurprice->array_options['options_shipping_price']);
-			//var_dump($productfournisseurprice);
 			// Test si ce fournisseur est moins cher que le moins cher déjà testé
 			if ($conf->global->MMIFOURNISSEURPRICE_AUTOCALCULATE_ORDERS && is_null($productfournisseurprice->array_options['options_shipping_price']))
 				$new_shipping_cost_price = (float)($productfournisseurprice->array_options['options_shipping_calculated_price']);
 			else
 				$new_shipping_cost_price = (float)$productfournisseurprice->array_options['options_shipping_price'];
 			$new_fourn_unit_price = (float)$productfournisseurprice->unitprice*(1-$productfournisseurprice->remise_percent/100);
-			//var_dump($new_shipping_cost_price, $new_fourn_unit_price);
 			if(($fourn_shipping_cost_price+$fourn_unit_price) > 0 && ($fourn_shipping_cost_price+$fourn_unit_price) < ($new_shipping_cost_price+$new_fourn_unit_price))
 				continue;
 			
@@ -317,13 +304,9 @@ class InterfaceMMIFournisseurPriceTriggers extends DolibarrTriggers
 		+ $product->array_options['options_misc_cost_price']
 		+ $product->array_options['options_logistic_cost_price']
 		+ $product->array_options['options_shipping_price'];
-		//var_dump($productfournisseurprice->unitprice);
-		//var_dump($product->cost_price);
-		//var_dump($product);
 		$product->update($product->id, $user, true);
 		//$product->fetch($product->id);
 		
-		//var_dump($object);
 
 		return true;
 	}
