@@ -299,6 +299,72 @@ class MMIFP_Projector
 	 * @param  int    $batch_id
 	 * @return array  ['grid_kind','apply_mode','valid_year','effective_date']
 	 */
+	/**
+	 * Statut « pipeline » d'un fournisseur (H2). Un fournisseur est PRET pour la prod
+	 * uniquement s'il a une ligne profil avec pipeline_ready=1 ; absence de profil ou
+	 * pipeline_ready=0 => NON finalise (avertissement a la projection).
+	 *
+	 * @param  DoliDB $db
+	 * @param  int    $fk_soc
+	 * @return array  ['ready'=>bool,'note'=>string|null,'validated_by'=>int|null,'validated_at'=>string|null]
+	 */
+	public static function supplierPipeline($db, $fk_soc)
+	{
+		$P = MAIN_DB_PREFIX;
+		$out = array('ready' => false, 'note' => null, 'validated_by' => null, 'validated_at' => null);
+		$r = $db->query("SELECT pipeline_ready, pipeline_note, pipeline_validated_by, pipeline_validated_at
+			FROM ".$P."mmifp_supplier_profile
+			WHERE fk_soc = ".((int) $fk_soc)." AND entity IN (".getEntity('societe').") LIMIT 1");
+		if ($r && ($o = $db->fetch_object($r))) {
+			$out['ready']        = ((int) $o->pipeline_ready === 1);
+			$out['note']         = $o->pipeline_note;
+			$out['validated_by'] = is_null($o->pipeline_validated_by) ? null : (int) $o->pipeline_validated_by;
+			$out['validated_at'] = $o->pipeline_validated_at;
+		}
+		return $out;
+	}
+
+	/**
+	 * Raccourci booleen : le pipeline du fournisseur est-il finalise (H2) ?
+	 *
+	 * @param  DoliDB $db
+	 * @param  int    $fk_soc
+	 * @return bool
+	 */
+	public static function supplierPipelineReady($db, $fk_soc)
+	{
+		$s = self::supplierPipeline($db, $fk_soc);
+		return (bool) $s['ready'];
+	}
+
+	/**
+	 * Marque (ou de-marque) le pipeline d'un fournisseur comme finalise (H2). Trace
+	 * l'auteur et la date. Cree la ligne profil si absente (upsert sur uk fk_soc/entity).
+	 *
+	 * @param  DoliDB $db
+	 * @param  User   $user
+	 * @param  object $conf
+	 * @param  int    $fk_soc
+	 * @param  bool   $ready
+	 * @param  string $note
+	 * @return bool
+	 */
+	public static function setSupplierPipeline($db, $user, $conf, $fk_soc, $ready, $note = '')
+	{
+		$P = MAIN_DB_PREFIX;
+		$fk_soc = (int) $fk_soc;
+		$rv = $ready ? 1 : 0;
+		$now = $db->idate(dol_now());
+		$sql = "INSERT INTO ".$P."mmifp_supplier_profile
+			(entity, datec, fk_soc, pipeline_ready, pipeline_note, pipeline_validated_by, pipeline_validated_at)
+			VALUES (".((int) $conf->entity).", '".$now."', ".$fk_soc.", ".$rv.",
+			".($note === '' ? 'NULL' : "'".$db->escape($note)."'").", ".((int) $user->id).", '".$now."')
+			ON DUPLICATE KEY UPDATE pipeline_ready=".$rv.",
+			pipeline_note=".($note === '' ? 'NULL' : "'".$db->escape($note)."'").",
+			pipeline_validated_by=".((int) $user->id).", pipeline_validated_at='".$now."', tms=CURRENT_TIMESTAMP";
+		return (bool) $db->query($sql);
+	}
+
 	public static function batchPolicy($db, $batch_id)
 	{
 		$P = MAIN_DB_PREFIX;

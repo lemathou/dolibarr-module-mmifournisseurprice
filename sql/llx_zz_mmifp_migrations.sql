@@ -58,3 +58,18 @@ ALTER TABLE llx_mmifp_price_application
 UPDATE llx_mmifp_price_application
 	SET effective_date = MAKEDATE(valid_year, 1)
 	WHERE effective_date IS NULL AND valid_year IS NOT NULL;
+
+
+-- --- 2026-07-28 (H2) : garde-fou "pipeline fournisseur non finalise" a la projection ---
+
+ALTER TABLE llx_mmifp_supplier_profile
+	ADD COLUMN pipeline_ready tinyint(1) DEFAULT 0 NOT NULL COMMENT 'H2 : pipeline finalise/valide pour la prod (0=non finalise)';
+
+ALTER TABLE llx_mmifp_supplier_profile
+	ADD COLUMN pipeline_note varchar(255) NULL COMMENT 'H2 : note de validation du pipeline';
+
+ALTER TABLE llx_mmifp_supplier_profile
+	ADD COLUMN pipeline_validated_by integer NULL COMMENT 'H2 : utilisateur ayant marque le pipeline pret';
+
+ALTER TABLE llx_mmifp_supplier_profile
+	ADD COLUMN pipeline_validated_at datetime NULL COMMENT 'H2 : date de mise a pret du pipeline';

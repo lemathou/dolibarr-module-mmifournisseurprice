@@ -65,16 +65,51 @@ if (empty($search_batch) && $batchoptions) {
 
 $sourceoptions = array('NEGOTIATED' => 'Prix négocié', 'GRID' => 'Remise famille', 'CATALOG' => 'Catalogue', 'MANUAL' => 'Manuel', 'CREATE' => 'Création');
 
+// H2 : fournisseur du lot selectionne + statut de son pipeline (finalise ou non).
+$batch_soc = 0;
+if ($search_batch > 0) {
+	$rbsoc = $db->query("SELECT fk_soc FROM ".$P."mmifp_crawl_batch WHERE rowid = ".((int) $search_batch));
+	if ($rbsoc && ($obsoc = $db->fetch_object($rbsoc))) {
+		$batch_soc = (int) $obsoc->fk_soc;
+	}
+}
+$pipeline = $batch_soc > 0 ? MMIFP_Projector::supplierPipeline($db, $batch_soc) : array('ready' => true, 'note' => null, 'validated_by' => null, 'validated_at' => null);
+
+// H2 : marquer / de-marquer le pipeline fournisseur comme finalise (acte trace).
+if ($action == 'set_pipeline' && $canwrite && $batch_soc > 0) {
+	$ready = GETPOST('pipeline_ready', 'int') ? true : false;
+	$pnote = GETPOST('pipeline_note', 'restricthtml');
+	if (MMIFP_Projector::setSupplierPipeline($db, $user, $conf, $batch_soc, $ready, $pnote)) {
+		setEventMessages($ready ? 'Fournisseur marqué « pipeline finalisé — prêt production ».' : 'Fournisseur repassé en « pipeline non finalisé ».', null, 'mesgs');
+		$pipeline = MMIFP_Projector::supplierPipeline($db, $batch_soc);
+	} else {
+		setEventMessages('Échec de la mise à jour du statut : '.$db->lasterror(), null, 'errors');
+	}
+}
+
 // Projection en masse du lot (rapprochees + tarifees ; deja a jour = sautees)
 if ($action == 'project_batch' && $canwrite && $search_batch > 0) {
-	@set_time_limit(0);
-	$r = MMIFP_Projector::projectBatch($db, $user, $conf, $search_batch);
-	$msg = 'Projection du lot #'.$search_batch.' : '.$r['applied'].' appliquée(s), '.$r['skipped'].' déjà à jour (sautée(s)), '
-		.(isset($r['protected']) && $r['protected'] ? $r['protected'].' protégée(s), ' : '').$r['errors'].' erreur(s).';
-	if (!empty($r['samples'])) {
-		$msg .= ' — '.implode(' ; ', array_slice($r['samples'], 0, 3));
+	// H2 : garde-fou pipeline non finalise -> avertissement + confirmation explicite (serveur).
+	$confirmUnfinalized = GETPOST('confirm_unfinalized', 'int') ? true : false;
+	if (!$pipeline['ready'] && !$confirmUnfinalized) {
+		setEventMessages('Projection refusée : le pipeline de ce fournisseur n\'est pas finalisé. '
+			.'Pour appliquer malgré tout, cochez la confirmation (l\'opération sera tracée), ou marquez d\'abord le fournisseur « prêt production ».', null, 'errors');
+	} else {
+		@set_time_limit(0);
+		$r = MMIFP_Projector::projectBatch($db, $user, $conf, $search_batch);
+		$msg = 'Projection du lot #'.$search_batch.' : '.$r['applied'].' appliquée(s), '.$r['skipped'].' déjà à jour (sautée(s)), '
+			.(isset($r['protected']) && $r['protected'] ? $r['protected'].' protégée(s), ' : '').$r['errors'].' erreur(s).';
+		if (!empty($r['samples'])) {
+			$msg .= ' — '.implode(' ; ', array_slice($r['samples'], 0, 3));
+		}
+		if (!$pipeline['ready']) {
+			// Trace : projete malgre un pipeline non finalise, confirme par un humain.
+			$trace = dol_print_date(dol_now(), 'standard').' — projeté malgré pipeline NON finalisé, confirmé par user #'.((int) $user->id);
+			$db->query("UPDATE ".$P."mmifp_crawl_batch SET log = CONCAT(COALESCE(log,''), '\n".$db->escape($trace)."') WHERE rowid = ".((int) $search_batch));
+			$msg .= ' ⚠ pipeline non finalisé — appliqué sur confirmation.';
+		}
+		setEventMessages($msg, null, $r['errors'] ? 'warnings' : 'mesgs');
 	}
-	setEventMessages($msg, null, $r['errors'] ? 'warnings' : 'mesgs');
 }
 
 // Programmation de la grille : date d'effet + projection automatique (opt-in)
@@ -125,15 +160,49 @@ if ($search_batch > 0) {
 
 	$pending = $cov['A_PROJETER'] + $cov['OBSOLETE'];
 	if ($canwrite && $pending > 0) {
+		// H2 : si le pipeline du fournisseur n'est pas finalise, on avertit et on exige une
+		// confirmation explicite (case a cocher, verifiee cote serveur) avant de projeter.
+		if (!$pipeline['ready']) {
+			print '<div class="warning" style="margin-bottom:8px;"><strong>⚠ Pipeline non finalisé pour ce fournisseur.</strong> '
+				.'Les prix ne sont pas validés pour la production (config/remise/rapprochement à confirmer). '
+				.'Vous pouvez appliquer malgré tout en confirmant ci-dessous — l\'opération sera tracée — ou marquer d\'abord le fournisseur « prêt production ».</div>';
+		}
+		$onclick = !$pipeline['ready']
+			? 'onclick="if(!this.form.confirm_unfinalized.checked){alert(\'Cochez la confirmation : pipeline non finalisé.\');return false;} return confirm(\'Appliquer '.$pending.' prix MALGRÉ un pipeline non finalisé ? L\\\'opération sera tracée.\');"'
+			: 'onclick="return confirm(\'Projeter '.$pending.' ligne(s) vers les tarifs réels ? Les lignes déjà à jour seront sautées.\');"';
 		print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'?search_batch='.((int) $search_batch).'" class="inline-block">';
 		print '<input type="hidden" name="token" value="'.newToken().'"><input type="hidden" name="action" value="project_batch">';
-		print '<button type="submit" class="button" onclick="return confirm(\'Projeter '.$pending.' ligne(s) vers les tarifs réels ? Les lignes déjà à jour seront sautées.\');">Projeter le lot ('.$pending.' à appliquer)</button>';
+		if (!$pipeline['ready']) {
+			print '<label style="color:#c0392b;"><input type="checkbox" name="confirm_unfinalized" value="1"> Je confirme appliquer malgré le pipeline non finalisé</label><br>';
+		}
+		print '<button type="submit" class="button" '.$onclick.'>Projeter le lot ('.$pending.' à appliquer)</button>';
 		print ' <span class="opacitymedium">→ écrit les tarifs réels, trace au journal, saute ce qui est déjà à jour</span>';
 		print '</form>';
 	} elseif ($canwrite) {
 		print '<span class="opacitymedium">Tout est à jour — rien à projeter.</span>';
 	}
 	print '<br><br>';
+
+	// H2 : statut « pipeline » du fournisseur + bascule (acte tracé).
+	if ($batch_soc > 0) {
+		print '<div class="div-table-responsive-no-min"><table class="border centpercent">';
+		print '<tr class="liste_titre"><td colspan="2">Statut du pipeline fournisseur</td></tr>';
+		if ($pipeline['ready']) {
+			$who = $pipeline['validated_by'] ? ' (user #'.$pipeline['validated_by'].', '.dol_print_date($db->jdate($pipeline['validated_at']), 'dayhour').')' : '';
+			print '<tr><td class="titlefield">État</td><td><span class="badge badge-status4 badge-status">✅ pipeline finalisé — prêt production</span>'.$who.($pipeline['note'] ? ' <span class="opacitymedium">— '.dol_escape_htmltag($pipeline['note']).'</span>' : '').'</td></tr>';
+		} else {
+			print '<tr><td class="titlefield">État</td><td><span class="badge badge-status8 badge-status">⚠ pipeline non finalisé</span> <span class="opacitymedium">— projection sous confirmation</span></td></tr>';
+		}
+		if ($canwrite) {
+			print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'?search_batch='.((int) $search_batch).'">';
+			print '<input type="hidden" name="token" value="'.newToken().'"><input type="hidden" name="action" value="set_pipeline">';
+			print '<input type="hidden" name="pipeline_ready" value="'.($pipeline['ready'] ? 0 : 1).'">';
+			print '<tr><td>Note (optionnelle)</td><td><input type="text" name="pipeline_note" class="quatrevingtpercent" value="'.dol_escape_htmltag($pipeline['note']).'" placeholder="ex: remise validée, rapprochement OK"></td></tr>';
+			print '<tr><td colspan="2" class="center"><button type="submit" class="button'.($pipeline['ready'] ? ' button-cancel' : '').'">'.($pipeline['ready'] ? 'Repasser en « non finalisé »' : 'Marquer « prêt production »').'</button></td></tr>';
+			print '</form>';
+		}
+		print '</table></div><br><br>';
+	}
 
 	// Programmation de la grille : date d'application + projection automatique le jour J
 	$bobj = null;

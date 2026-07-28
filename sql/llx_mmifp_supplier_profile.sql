@@ -30,6 +30,10 @@ CREATE TABLE llx_mmifp_supplier_profile(
 	default_apply_mode varchar(16) DEFAULT 'REPLACE_STALE' NOT NULL COMMENT 'REPLACE_STALE | REPLACE_ALL | FILL | INCREMENT',
 	hike_model         varchar(16) DEFAULT 'DELTA_SCOPE' NOT NULL COMMENT 'modele de hausse : DELTA_SCOPE (% par DEFAULT/GAMME/FAMILLE)',
 	net_model          varchar(16) DEFAULT 'GRID' NOT NULL COMMENT 'resolution du net : GRID | NEGOTIATED | MIXED',
+	pipeline_ready         tinyint(1) DEFAULT 0 NOT NULL COMMENT 'H2 : pipeline finalise/valide pour la prod (0=non finalise -> avertissement a la projection)',
+	pipeline_note          varchar(255) NULL COMMENT 'H2 : note de validation du pipeline',
+	pipeline_validated_by  integer NULL COMMENT 'H2 : utilisateur ayant marque le pipeline pret',
+	pipeline_validated_at  datetime NULL COMMENT 'H2 : date de mise a pret du pipeline',
 	label              varchar(128) NULL COMMENT 'libelle lisible du profil',
 	note               varchar(255) NULL
 ) ENGINE=innodb DEFAULT CHARSET=utf8mb4;
