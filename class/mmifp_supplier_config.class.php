@@ -176,6 +176,19 @@ class MMIFP_SupplierConfig
 				'parser_file'    => 'mmifp_parser_filtrinov_pdf.class.php',
 			),
 
+			// ASCOMAT : catalogue PDF (prix PUBLIC HT/TTC) x remise (Conditions2024.pdf).
+			// Parser dedie : extraction ref/HT + remise par famille (defaut 42 %). La justesse
+			// de la remise par produit est a valider sur donnees reelles (cf. divergence dev/prod).
+			'ASCOMAT' => array(
+				'parser_name'    => 'ascomat_pdf',
+				'supplier_code'  => 'ASCOMAT',
+				'societe_like'   => 'ASCOMAT%',
+				'supports_regex' => '/ascomat|catalogue.*(pro|piscine)/i',
+				'parser_class'   => 'MMIFP_PdfAscomatParser',
+				'parser_file'    => 'mmifp_parser_ascomat_pdf.class.php',
+				'default_remise' => 42,
+			),
+
 			'JM' => array(
 				'parser_name'             => 'jm_xlsx',
 				'supplier_code'           => 'JM',
