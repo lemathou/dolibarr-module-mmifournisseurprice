@@ -41,9 +41,20 @@ $journalurl = dol_buildpath('/custom/mmifournisseurprice/mmifp_price_journal.php
 $stagingurl = dol_buildpath('/custom/mmifournisseurprice/mmifp_staging.php', 1);
 $hikeurl    = dol_buildpath('/custom/mmifournisseurprice/mmifp_hike_admin.php', 1);
 $uploadurl  = dol_buildpath('/custom/mmifournisseurprice/mmifp_upload.php', 1);
+$pipelineurl = dol_buildpath('/custom/mmifournisseurprice/mmifp_pipeline_admin.php', 1);
+
+// H2 : nombre de fournisseurs en attente avec motif (pour le bouton d'acces).
+$nbwait = 0;
+$rw = $db->query("SELECT COUNT(*) nb FROM ".$P."mmifp_supplier_profile
+	WHERE pipeline_ready = 0 AND pipeline_note IS NOT NULL AND TRIM(pipeline_note) <> '' AND entity IN (".getEntity('societe').")");
+if ($rw && ($ow = $db->fetch_object($rw))) {
+	$nbwait = (int) $ow->nb;
+}
 
 llxHeader('', 'Tarifs Fournisseur');
-print load_fiche_titre('Tarifs Fournisseur — pilotage', '<a class="button" href="'.$uploadurl.'">+ Importer un tarif</a>', 'object_product');
+$titlebuttons = '<a class="button" href="'.$pipelineurl.'">Statuts pipeline'.($nbwait ? ' <span class="badge badge-status8">'.$nbwait.' en attente</span>' : '').'</a> '
+	.'<a class="button" href="'.$uploadurl.'">+ Importer un tarif</a>';
+print load_fiche_titre('Tarifs Fournisseur — pilotage', $titlebuttons, 'object_product');
 
 // ---------------------------------------------------------------------------
 // Bloc 1 — Synthese par fournisseur (couverture du dernier lot)
