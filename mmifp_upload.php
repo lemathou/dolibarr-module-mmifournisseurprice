@@ -40,6 +40,7 @@ require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_supplier
 require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_ingestor.class.php';
 require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_matcher.class.php';
 require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_pricing.class.php';
+require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_projector.class.php';
 
 $langs->loadLangs(array('main', 'companies', 'products'));
 
@@ -227,11 +228,36 @@ if ($action == 'preview' && $canwrite) {
 		$soc = MMIFP_Ingestor::resolveSupplier($db, $conf, $cfg, $code);
 		$socnom = $soc ? $soc['nom'] : '<span style="color:#c0392b;">fournisseur introuvable (societe_like '.dol_escape_htmltag(!empty($cfg['societe_like']) ? $cfg['societe_like'] : $code).')</span>';
 
+		// Synthese : verdict d'aperçu + statut pipeline du fournisseur (avant toute écriture).
+		$nbRejetsA = empty($pv['rejected']) ? 0 : count($pv['rejected']);
+		$nbConflitsA = empty($pv['conflicts']) ? 0 : count($pv['conflicts']);
+		$pipeA = $soc ? MMIFP_Projector::supplierPipeline($db, (int) $soc['fk_soc']) : array('ready' => false);
+		$pipeBadge = $soc
+			? ($pipeA['ready']
+				? ' &nbsp; <span class="badge badge-status4 badge-status">✅ pipeline finalisé</span>'
+				: ' &nbsp; <span class="badge badge-status8 badge-status" title="projection sous confirmation">⚠ pipeline non finalisé</span>')
+			: '';
+
 		print '<div class="div-table-responsive-no-min"><table class="border centpercent">';
-		print '<tr><td class="titlefield">Fournisseur</td><td>'.$socnom.' &nbsp; <span class="opacitymedium">('.dol_escape_htmltag($code).')</span></td></tr>';
+		print '<tr><td class="titlefield">Fournisseur</td><td>'.$socnom.' &nbsp; <span class="opacitymedium">('.dol_escape_htmltag($code).')</span>'.$pipeBadge.'</td></tr>';
 		print '<tr><td>Date d\'application</td><td><strong>'.dol_escape_htmltag($effDate).'</strong>'.($autoApply ? ' &nbsp; <span class="badge badge-status4 badge-status">projection auto le jour J</span>' : ' <span class="opacitymedium">(projection manuelle)</span>').'</td></tr>';
 		print '<tr><td>Fichier</td><td>'.dol_escape_htmltag($origname).' — '.dol_print_size($_FILES['tarif_file']['size']).'</td></tr>';
 		print '</table></div><br>';
+
+		// Verdict d'aperçu : dit explicitement si l'ingestion est propre (0 écartée, 0 conflit).
+		if ($nbRejetsA == 0 && $nbConflitsA == 0) {
+			print '<div class="ok" style="border-left:4px solid #27ae60;padding:6px 10px;margin-bottom:10px;">'
+				.'<strong>✅ Ingestion propre</strong> — '.((int) $pv['with_net']).' prix net(s), 0 ligne écartée, 0 conflit. '
+				.'Le fichier peut être importé tel quel.</div>';
+		} else {
+			print '<div class="warning" style="margin-bottom:10px;">'
+				.'<strong>⚠️ '.($nbRejetsA ? $nbRejetsA.' ligne(s) écartée(s)' : '').($nbRejetsA && $nbConflitsA ? ', ' : '').($nbConflitsA ? $nbConflitsA.' référence(s) en conflit' : '').'</strong> — '
+				.'ces lignes ne seront <u>pas</u> importées ; les '.((int) $pv['with_net']).' prix net(s) valides, oui. Détail ci-dessous.</div>';
+		}
+		if ($soc && !$pipeA['ready']) {
+			print '<div class="warning" style="margin-bottom:10px;">⚠ <strong>Pipeline de ce fournisseur non finalisé.</strong> '
+				.'L\'import (staging) reste possible, mais la <u>projection</u> des prix demandera une confirmation explicite tant que le fournisseur n\'est pas marqué « prêt production ».</div>';
+		}
 
 		// Compteurs
 		$cells = array(

@@ -72,8 +72,12 @@ while ($res && ($o = $db->fetch_object($res))) {
 	$pct = $projectable > 0 ? round($cov['A_JOUR'] * 100 / $projectable, 1) : 0;
 	$pctcls = $pct >= 90 ? '#27ae60' : ($pct >= 50 ? '#e67e22' : '#c0392b');
 
+	$pipe = MMIFP_Projector::supplierPipeline($db, (int) $o->fk_soc);
+	$pipeBadge = $pipe['ready']
+		? ' <span class="badge badge-status4 badge-status" title="pipeline finalisé — prêt production">✅</span>'
+		: ' <span class="badge badge-status8 badge-status" title="pipeline non finalisé — projection sous confirmation">⚠</span>';
 	print '<tr class="oddeven">';
-	print '<td><strong>'.dol_escape_htmltag($o->nom ? $o->nom : ('#'.$o->fk_soc)).'</strong></td>';
+	print '<td><strong>'.dol_escape_htmltag($o->nom ? $o->nom : ('#'.$o->fk_soc)).'</strong>'.$pipeBadge.'</td>';
 	print '<td class="right">'.((int) $o->nb).'</td>';
 	print '<td class="nowrap">'.dol_print_date($db->jdate($o->lastdate), 'day').' <span class="opacitymedium small">#'.((int) $o->last_batch).'</span></td>';
 	print '<td class="right"><strong style="color:'.$pctcls.';">'.$pct.' %</strong></td>';
