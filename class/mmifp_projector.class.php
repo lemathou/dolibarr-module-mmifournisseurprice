@@ -44,10 +44,15 @@ class MMIFP_Projector
 	 * @param  bool             $isCreate Vrai si le produit vient d'etre cree
 	 * @param  array|null       $policy   Qualification du lot (cf. batchPolicy). NULL = a charger
 	 *                                     depuis le lot de la ligne ; ce n'est PAS un mode sans garde-fou.
+	 * @param  bool             $force    FORCAGE explicite (H1) : outrepasse la retouche manuelle
+	 *                                     protegee, le veto d'anteriorite (stale) et FILL. N'outrepasse
+	 *                                     PAS le refus de creation croisee (SUPPLIER_REF_XSOC). Le
+	 *                                     forcage ecrit ET journalise (fk_user + note), il ne contourne
+	 *                                     jamais la trace : l'audit montre qui a passe outre.
 	 * @return array  array('status'=>'applied'|'skipped'|'stale'|'protected'|'error', 'error'=>string,
-	 *                'pfp'=>int, 'old'=>float|null, 'new'=>float)
+	 *                'pfp'=>int, 'old'=>float|null, 'new'=>float, 'forced'=>bool)
 	 */
-	public static function applyPriceToProduct($db, $user, $conf, $item, $product, $buyprice, $tva, $isCreate = false, $policy = null)
+	public static function applyPriceToProduct($db, $user, $conf, $item, $product, $buyprice, $tva, $isCreate = false, $policy = null, $force = false)
 	{
 		$P = MAIN_DB_PREFIX;
 		$ref_fourn = (string) $item->ref_fourn;
@@ -78,6 +83,12 @@ class MMIFP_Projector
 		}
 		$srcType = in_array($item->price_net_source, array('NEGOTIATED', 'GRID')) ? $item->price_net_source : ($isCreate ? 'CREATE' : 'MANUAL');
 		$srcLabel = MMIFP_PriceJournal::buildLabel($item, self::supplierName($db, (int) $item->fk_soc), $effDate);
+		// H1 : un forcage reste tracable. On PREFIXE la qualification (visible au journal) et on
+		// pose une note nominative ; la qualification reelle (negocie/remise) est conservee apres.
+		if ($force) {
+			$srcLabel = '⚠ forcé — '.$srcLabel;
+		}
+		$forceNote = $force ? ('forçage manuel (garde-fou outrepassé) — utilisateur #'.((int) $user->id)) : '';
 		$newFingerprint = MMIFP_PriceJournal::fingerprint($effDate !== null ? $effDate : $validYear, $hikeDate, $buyprice);
 
 		// Ligne tarif existante (ancien prix + idempotence)
@@ -125,13 +136,15 @@ class MMIFP_Projector
 		//    Le court-circuit par empreinte (2) ne consulte que le journal, jamais le prix
 		//    vif : une correction faite hors outil passait donc pour « deja a jour », sans
 		//    signalement, la base et l'outil divergeant en silence.
-		if ($prov['has'] && $prov['price'] !== null && $oldPrice !== null
+		//    H1 : un forcage explicite outrepasse ce garde-fou (mais journalise le forcage).
+		if (!$force && $prov['has'] && $prov['price'] !== null && $oldPrice !== null
 			&& abs((float) $oldPrice - (float) $prov['price']) > 0.005) {
 			$protected = true;
 		}
 
 		// 2) Idempotence : bareme deja applique a l'identique sur cette ligne tarif.
-		if (!$protected && $existingPfp > 0) {
+		//    H1 : sous forcage on n'esquive pas, on ecrit une trace de forcage (sans dommage).
+		if (!$force && !$protected && $existingPfp > 0) {
 			$lastFp = MMIFP_PriceJournal::lastFingerprint($db, $existingPfp);
 			if ($lastFp !== null && $lastFp === $newFingerprint) {
 				$skip = true;
@@ -140,7 +153,8 @@ class MMIFP_Projector
 
 		// 3) Politique d'application qualifiee par le lot (grille ABSOLUE). $policy est
 		//    toujours un tableau (cf. batchPolicy) : aucun chemin ne projette sans garde-fou.
-		if (!$protected && !$skip && !$isCreate && $existingPfp > 0) {
+		//    H1 : le forcage outrepasse FILL et le veto d'anteriorite (stale).
+		if (!$force && !$protected && !$skip && !$isCreate && $existingPfp > 0) {
 			if ($mode === 'FILL') {
 				$skip = true; // prix deja present -> intact
 			} elseif ($mode === 'REPLACE_STALE' && $prov['has']
@@ -209,6 +223,7 @@ class MMIFP_Projector
 				'old_price'    => $oldPrice,
 				'new_price'    => $buyprice,
 				'fingerprint'  => $newFingerprint,
+				'note'         => $forceNote,
 			));
 		}
 
@@ -220,8 +235,54 @@ class MMIFP_Projector
 				reviewer_user_id=".((int) $user->id).", reviewed_at='".$db->idate(dol_now())."'
 			WHERE rowid=".((int) $item->rowid));
 
+		$out['forced'] = (bool) $force;
 		$out['status'] = $stale ? 'stale' : ($skip ? 'skipped' : 'applied');
 		return $out;
+	}
+
+	/**
+	 * Projette UNE ligne staging, avec option de forcage (H1). Point d'entree partage par
+	 * la fiche ligne et l'action de masse de la liste, pour ne pas re-implementer la chaine
+	 * (esprit T9). Derive le prix d'achat de la ligne elle-meme (net apres hausse, sinon net)
+	 * et refuse proprement ce qui n'est pas projetable.
+	 *
+	 * @param  DoliDB $db
+	 * @param  User   $user
+	 * @param  object $conf
+	 * @param  int    $staging_id
+	 * @param  bool   $force
+	 * @return array  meme forme que applyPriceToProduct ; status 'error' avec message si non projetable
+	 */
+	public static function projectStagingLine($db, $user, $conf, $staging_id, $force = false)
+	{
+		$P = MAIN_DB_PREFIX;
+		$staging_id = (int) $staging_id;
+		$out = array('status' => 'error', 'error' => '', 'pfp' => 0, 'old' => null, 'new' => 0.0, 'forced' => (bool) $force);
+
+		$r = $db->query("SELECT * FROM ".$P."mmifp_crawl_staging WHERE rowid = ".$staging_id
+			." AND entity IN (".getEntity('societe').")");
+		if (!$r || !($item = $db->fetch_object($r))) {
+			$out['error'] = 'Ligne staging introuvable (#'.$staging_id.').';
+			return $out;
+		}
+		// Prix d'achat = net apres hausse si present, sinon net de base. Pas de net -> a arbitrer.
+		if ($item->price_net_ht === null && $item->price_net_ht_post_hike === null) {
+			$out['error'] = 'Pas de prix net sur cette ligne (à arbitrer) — rien à projeter.';
+			return $out;
+		}
+		$buyprice = ($item->price_net_ht_post_hike !== null) ? (float) $item->price_net_ht_post_hike : (float) $item->price_net_ht;
+		if (empty($item->fk_product)) {
+			$out['error'] = 'Ligne non rapprochée (aucun produit) — rien à projeter.';
+			return $out;
+		}
+		require_once DOL_DOCUMENT_ROOT.'/fourn/class/fournisseur.product.class.php';
+		$product = new ProductFournisseur($db);
+		if ($product->fetch((int) $item->fk_product) <= 0) {
+			$out['error'] = 'Produit #'.((int) $item->fk_product).' introuvable.';
+			return $out;
+		}
+		$tva = 20;
+		return self::applyPriceToProduct($db, $user, $conf, $item, $product, $buyprice, $tva, false, null, (bool) $force);
 	}
 
 	/**

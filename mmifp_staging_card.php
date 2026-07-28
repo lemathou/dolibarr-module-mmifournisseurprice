@@ -173,10 +173,25 @@ if ($canwrite && ($action == 'do_create' || $action == 'do_project')) {
 	}
 }
 
+// H1 : FORCAGE d'une ligne bloquee (retouche manuelle protegee / garde-fou). Passe par le
+// helper partage (projectStagingLine) qui derive le prix de la ligne et JOURNALISE le forcage
+// (fk_user + note) : outrepasser un garde-fou reste trace, ce n'est pas un contournement muet.
+if ($canwrite && $action == 'do_force_project') {
+	$r = MMIFP_Projector::projectStagingLine($db, $user, $conf, (int) $id, true);
+	if ($r['status'] === 'applied') {
+		setEventMessages('Mise à jour FORCÉE : tarif appliqué malgré le garde-fou. Forçage tracé au journal (utilisateur #'.((int) $user->id).').', null, 'mesgs');
+	} elseif ($r['status'] === 'error') {
+		setEventMessages('Forçage impossible : '.$r['error'], null, 'errors');
+	} else {
+		setEventMessages('Forçage : statut inattendu « '.$r['status'].' ».', null, 'warnings');
+	}
+	$item = mmifp_load_staging($db, $id);
+}
+
 // D2 (RM1800) : apres toute action d'arbitrage, l'en-tete du lot est resynchronise sur
 // la realite ligne a ligne. Sans ceci, arbitrer des lignes laissait l'accueil afficher
 // les anciens compteurs (ex. N ambigues deja traitees).
-if ($canwrite && $item && in_array($action, array('do_ignore', 'do_reset', 'do_link', 'do_create', 'do_project'), true)) {
+if ($canwrite && $item && in_array($action, array('do_ignore', 'do_reset', 'do_link', 'do_create', 'do_project', 'do_force_project'), true)) {
 	MMIFP_Projector::refreshBatchCounters($db, (int) $item->batch_id);
 }
 
@@ -293,7 +308,21 @@ if (empty($item->fk_product)) {
 	print '<tr><td class="titlefield">Prix d\'achat HT</td><td><input type="text" name="buyprice" value="'.dol_escape_htmltag($defaultbuy).'" class="width75"></td></tr>';
 	print '<tr><td>TVA %</td><td><input type="text" name="tva_tx" value="20" class="width50"></td></tr>';
 	print '<tr><td colspan="2" class="center"><input type="submit" class="button" value="Projeter le tarif (créer/MAJ la ligne fournisseur)"></td></tr>';
-	print '</form></table></div><br>';
+	print '</form></table></div>';
+
+	// H1 : forçage — outrepasse la retouche protégée / le veto d'antériorité, avec trace au
+	// journal. Mis en avant si la ligne est signalée « à revoir » (garde-fou déclenché).
+	$isprotected = !empty($item->needs_review);
+	print '<div style="margin:2px 0 12px 0;">';
+	print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'?id='.((int) $id).'" class="inline-block">';
+	print '<input type="hidden" name="token" value="'.newToken().'"><input type="hidden" name="action" value="do_force_project">';
+	print '<button type="submit" class="button'.($isprotected ? '' : ' button-cancel').'" onclick="return confirm(\'Forcer la mise à jour ?\\n\\nLe prix de la grille sera appliqué même si un garde-fou l\\\'a bloqué (retouche manuelle, antériorité). Le forçage sera tracé au journal.\');">'
+		.($isprotected ? '⚠ Forcer la mise à jour (garde-fou signalé)' : 'Forcer la mise à jour').'</button>';
+	print '</form>';
+	if ($isprotected) {
+		print ' <span class="opacitymedium small">cette ligne a été bloquée par un garde-fou (voir la note de revue)</span>';
+	}
+	print '</div>';
 }
 
 // --- Action : ignorer / reset ---
