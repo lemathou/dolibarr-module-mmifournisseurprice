@@ -17,3 +17,6 @@ ALTER TABLE llx_mmifp_price_application ADD INDEX idx_mmifp_priceapp_pfp (fk_pro
 ALTER TABLE llx_mmifp_price_application ADD INDEX idx_mmifp_priceapp_product (fk_product);
 ALTER TABLE llx_mmifp_price_application ADD INDEX idx_mmifp_priceapp_batch (fk_batch);
 ALTER TABLE llx_mmifp_price_application ADD INDEX idx_mmifp_priceapp_soc (fk_soc);
+-- R1 : historique / rollback
+ALTER TABLE llx_mmifp_price_application ADD INDEX idx_mmifp_priceapp_group (fk_rollback_group);
+ALTER TABLE llx_mmifp_price_application ADD INDEX idx_mmifp_priceapp_reverts (fk_reverts);

@@ -63,7 +63,7 @@ class MMIFP_PriceJournal
 	}
 
 	/**
-	 * Prix d'achat actuel d'une ligne tarif (avant modification).
+	 * Prix d'achat actuel d'une ligne tarif (avant modification), par rowid.
 	 *
 	 * @param  DoliDB $db
 	 * @param  int    $fkPfp
@@ -82,13 +82,43 @@ class MMIFP_PriceJournal
 	}
 
 	/**
+	 * Ligne tarif COURANTE d'un triplet (produit, fournisseur, ref_fourn) : rowid + prix.
+	 * A privilegier sur currentPrice(rowid) car update_buyprice REALLOUE le rowid (delete +
+	 * recreate) : le rowid d'une ligne tarif n'est pas stable, mais le triplet l'est. C'est
+	 * la vraie identite d'une "ligne tarif" (un produit peut en avoir plusieurs chez un meme
+	 * fournisseur, references distinctes).
+	 *
+	 * @param  DoliDB      $db
+	 * @param  int         $fkProduct
+	 * @param  int         $fkSoc
+	 * @param  string      $refFourn
+	 * @return array  ['rowid'=>int|null,'price'=>float|null]
+	 */
+	public static function currentLine($db, $fkProduct, $fkSoc, $refFourn)
+	{
+		$P = MAIN_DB_PREFIX;
+		$res = $db->query("SELECT rowid, price FROM ".$P."product_fournisseur_price
+			WHERE fk_product = ".((int) $fkProduct)." AND fk_soc = ".((int) $fkSoc)."
+			AND ref_fourn = '".$db->escape((string) $refFourn)."'
+			ORDER BY rowid DESC LIMIT 1");
+		if ($res && ($o = $db->fetch_object($res))) {
+			return array('rowid' => (int) $o->rowid, 'price' => is_null($o->price) ? null : (float) $o->price);
+		}
+		return array('rowid' => null, 'price' => null);
+	}
+
+	/**
 	 * Enregistre une application de prix dans le journal.
 	 *
 	 * @param  DoliDB $db
 	 * @param  User   $user
 	 * @param  array  $a  Cles : fk_soc, fk_product, fk_pfp, fk_batch, fk_staging,
 	 *                    ref_fourn, source_type, source_label, valid_year,
-	 *                    hike_date, old_price, new_price, fingerprint, note
+	 *                    hike_date, old_price, new_price, fingerprint, note.
+	 *                    R1 (optionnelles) : entry_type ('APPLY'|'ROLLBACK', def. APPLY),
+	 *                    status ('APPLIED'|'REVERTED', def. APPLIED), fk_reverts,
+	 *                    fk_rollback_group, old_sell, new_sell, sell_changed, sell_snapshot,
+	 *                    datec (surcharge la date pour un evenement rejoue/importe).
 	 * @return int        rowid insere, ou <0 si erreur
 	 */
 	public static function record($db, $user, $a)
@@ -98,9 +128,12 @@ class MMIFP_PriceJournal
 		$new = (float) $a['new_price'];
 		$delta = (!is_null($old) && $old > 0) ? round(($new / $old - 1) * 100, 4) : null;
 
+		$oldSell = isset($a['old_sell']) && $a['old_sell'] !== null ? (float) $a['old_sell'] : null;
+		$newSell = isset($a['new_sell']) && $a['new_sell'] !== null ? (float) $a['new_sell'] : null;
+
 		$cols = array(
 			'entity'                       => (int) $a['entity'],
-			'datec'                        => "'".$db->idate(dol_now())."'",
+			'datec'                        => empty($a['datec']) ? "'".$db->idate(dol_now())."'" : "'".$db->escape($a['datec'])."'",
 			'fk_soc'                       => (int) $a['fk_soc'],
 			'fk_product'                   => (int) $a['fk_product'],
 			'fk_product_fournisseur_price' => empty($a['fk_pfp']) ? 'NULL' : (int) $a['fk_pfp'],
@@ -118,6 +151,15 @@ class MMIFP_PriceJournal
 			'fingerprint'                  => "'".$db->escape($a['fingerprint'])."'",
 			'fk_user'                      => (int) $user->id,
 			'note'                         => empty($a['note']) ? 'NULL' : "'".$db->escape($a['note'])."'",
+			// R1
+			'entry_type'                   => "'".$db->escape(empty($a['entry_type']) ? 'APPLY' : $a['entry_type'])."'",
+			'status'                       => "'".$db->escape(empty($a['status']) ? 'APPLIED' : $a['status'])."'",
+			'fk_reverts'                   => empty($a['fk_reverts']) ? 'NULL' : (int) $a['fk_reverts'],
+			'fk_rollback_group'            => empty($a['fk_rollback_group']) ? 'NULL' : (int) $a['fk_rollback_group'],
+			'old_sell_ht'                  => is_null($oldSell) ? 'NULL' : (string) $oldSell,
+			'new_sell_ht'                  => is_null($newSell) ? 'NULL' : (string) $newSell,
+			'sell_changed'                 => empty($a['sell_changed']) ? 0 : 1,
+			'sell_snapshot'                => empty($a['sell_snapshot']) ? 'NULL' : "'".$db->escape($a['sell_snapshot'])."'",
 		);
 		$sql = "INSERT INTO ".$P."mmifp_price_application
 			(".implode(', ', array_keys($cols)).") VALUES (".implode(', ', array_values($cols)).")";
@@ -125,6 +167,70 @@ class MMIFP_PriceJournal
 			return -1;
 		}
 		return (int) $db->last_insert_id($P."mmifp_price_application");
+	}
+
+	/**
+	 * Prix de vente courants d'un produit, par niveau de prix (R1 : snapshot pour rollback).
+	 * Lit la DERNIERE ligne d'historique par niveau dans llx_product_price (le natif y empile
+	 * chaque changement de PV, date + auteur). Base HT, coherent avec le calcul de marge.
+	 *
+	 * @param  DoliDB $db
+	 * @param  int    $fk_product
+	 * @return array  array(price_level => price_ht) ; vide si aucun PV
+	 */
+	public static function sellPrices($db, $fk_product)
+	{
+		$P = MAIN_DB_PREFIX;
+		$out = array();
+		$fk_product = (int) $fk_product;
+		if ($fk_product <= 0) {
+			return $out;
+		}
+		$sql = "SELECT pp.price_level, pp.price
+			FROM ".$P."product_price pp
+			JOIN (SELECT price_level, MAX(rowid) mx FROM ".$P."product_price
+				WHERE fk_product = ".$fk_product." GROUP BY price_level) h
+				ON h.price_level = pp.price_level AND h.mx = pp.rowid";
+		$res = $db->query($sql);
+		while ($res && ($o = $db->fetch_object($res))) {
+			$out[(int) $o->price_level] = is_null($o->price) ? null : (float) $o->price;
+		}
+		return $out;
+	}
+
+	/**
+	 * Compare deux jeux de PV (par niveau) et construit le snapshot R1.
+	 * Base = niveau 1 (ou le plus bas present). Snapshot JSON conserve tous les niveaux
+	 * ayant bouge, pour un rollback multiprice fidele.
+	 *
+	 * @param  array $before array(level => price)
+	 * @param  array $after  array(level => price)
+	 * @return array array('changed'=>bool,'old'=>float|null,'new'=>float|null,'snapshot'=>string|null)
+	 */
+	public static function diffSell($before, $after)
+	{
+		$levels = array_unique(array_merge(array_keys($before), array_keys($after)));
+		sort($levels);
+		$base = !empty($levels) ? $levels[0] : 1;
+		$changed = false;
+		$snap = array();
+		foreach ($levels as $lv) {
+			$b = isset($before[$lv]) ? (float) $before[$lv] : null;
+			$a = isset($after[$lv]) ? (float) $after[$lv] : null;
+			$diff = (is_null($b) !== is_null($a)) || (!is_null($b) && !is_null($a) && abs($b - $a) > 0.005);
+			if ($diff) {
+				$changed = true;
+				$snap[$lv] = array('old' => $b, 'new' => $a);
+			}
+		}
+		return array(
+			'changed'  => $changed,
+			'old'      => isset($before[$base]) ? (float) $before[$base] : null,
+			'new'      => isset($after[$base]) ? (float) $after[$base] : null,
+			// Snapshot seulement si plusieurs niveaux concernes (multiprice) ; sinon les
+			// colonnes old_sell_ht/new_sell_ht suffisent.
+			'snapshot' => (count($snap) > 1) ? json_encode($snap) : null,
+		);
 	}
 
 	/**

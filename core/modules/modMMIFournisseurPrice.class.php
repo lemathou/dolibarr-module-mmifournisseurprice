@@ -392,6 +392,22 @@ class modMMIFournisseurPrice extends DolibarrModules
 			'user'     => 2,
 		);
 
+		// Sous-entree : historique & rollback des applications de tarif (R1)
+		$this->menu[$r++] = array(
+			'fk_menu'  => 'fk_mainmenu=products,fk_leftmenu=mmifp_supplier_tariffs',
+			'type'     => 'left',
+			'titre'    => 'Historique / Rollback',
+			'mainmenu' => 'products',
+			'leftmenu' => 'mmifp_history',
+			'url'      => '/custom/mmifournisseurprice/mmifp_price_history.php',
+			'langs'    => 'mmifournisseurprice@mmifournisseurprice',
+			'position' => 1000 + $r,
+			'enabled'  => '$conf->mmifournisseurprice->enabled',
+			'perms'    => '$user->rights->mmifournisseurprice->ingest->read',
+			'target'   => '',
+			'user'     => 2,
+		);
+
 		// Sous-entree : regles de marge (coef de vente)
 		$this->menu[$r++] = array(
 			'fk_menu'  => 'fk_mainmenu=products,fk_leftmenu=mmifp_supplier_tariffs',

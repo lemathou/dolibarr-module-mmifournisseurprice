@@ -184,7 +184,12 @@ class MMIFP_Projector
 			return $out;
 		}
 
+		// R1 : snapshot du PV AVANT l'ecriture (l'ecriture du prix d'achat declenche la
+		// cascade de triggers qui recalcule le PV ; on capture donc l'etat d'avant pour
+		// pouvoir le restaurer a l'identique au rollback). Uniquement sur le chemin ecrivant.
+		$sellBefore = array();
 		if (!$skip) {
+			$sellBefore = MMIFP_PriceJournal::sellPrices($db, (int) $product->id);
 			$ret = $product->add_fournisseur($user, $item->fk_soc, $ref_fourn, 1);
 			if ($ret < 0 && $ret != -3) {
 				$out['error'] = $product->error;
@@ -207,6 +212,9 @@ class MMIFP_Projector
 		$out['pfp'] = $pfpid;
 
 		if (!$skip) {
+			// R1 : snapshot du PV APRES la cascade de triggers (PV = f(prix d'achat)).
+			$sellAfter = MMIFP_PriceJournal::sellPrices($db, (int) $product->id);
+			$sd = MMIFP_PriceJournal::diffSell($sellBefore, $sellAfter);
 			MMIFP_PriceJournal::record($db, $user, array(
 				'entity'       => (int) $conf->entity,
 				'fk_soc'       => (int) $item->fk_soc,
@@ -224,6 +232,11 @@ class MMIFP_Projector
 				'new_price'    => $buyprice,
 				'fingerprint'  => $newFingerprint,
 				'note'         => $forceNote,
+				// R1 : lien achat <-> vente
+				'old_sell'     => $sd['old'],
+				'new_sell'     => $sd['new'],
+				'sell_changed' => $sd['changed'] ? 1 : 0,
+				'sell_snapshot' => $sd['snapshot'],
 			));
 		}
 

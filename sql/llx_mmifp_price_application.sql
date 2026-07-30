@@ -39,5 +39,17 @@ CREATE TABLE llx_mmifp_price_application(
 	delta_pct                      decimal(9,4) NULL COMMENT 'variation % vs ancien',
 	fingerprint                    char(40) NOT NULL COMMENT 'empreinte idempotence (millesime|hausse|prix)',
 	fk_user                        integer NULL COMMENT 'auteur',
-	note                           varchar(255) NULL
+	note                           varchar(255) NULL,
+	-- R1 : historique reversible (rollback). Le ledger EST l'historique ; une
+	-- annulation est un enregistrement de plus (entry_type=ROLLBACK) et marque
+	-- l'application annulee status=REVERTED. Snapshot du PV pour restaurer a
+	-- l'identique (achat <-> vente lies).
+	entry_type                     varchar(12) DEFAULT 'APPLY' NOT NULL COMMENT 'R1 : APPLY|ROLLBACK',
+	status                         varchar(12) DEFAULT 'APPLIED' NOT NULL COMMENT 'R1 : APPLIED|REVERTED (application annulee)',
+	fk_reverts                     integer NULL COMMENT 'R1 : pour une ligne ROLLBACK, rowid de l''application annulee',
+	fk_rollback_group              integer NULL COMMENT 'R1 : regroupe les lignes d''un rollback de masse (1 run)',
+	old_sell_ht                    decimal(15,5) NULL COMMENT 'R1 : PV de base avant l''application (snapshot)',
+	new_sell_ht                    decimal(15,5) NULL COMMENT 'R1 : PV de base apres l''application',
+	sell_changed                   tinyint(1) DEFAULT 0 NOT NULL COMMENT 'R1 : 1 si l''application a bouge un PV',
+	sell_snapshot                  text NULL COMMENT 'R1 : JSON multi-niveaux {level:{old,new}} si multiprice, sinon NULL'
 ) ENGINE=innodb DEFAULT CHARSET=utf8mb4;

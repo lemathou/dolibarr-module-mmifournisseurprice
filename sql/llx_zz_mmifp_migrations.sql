@@ -73,3 +73,33 @@ ALTER TABLE llx_mmifp_supplier_profile
 
 ALTER TABLE llx_mmifp_supplier_profile
 	ADD COLUMN pipeline_validated_at datetime NULL COMMENT 'H2 : date de mise a pret du pipeline';
+
+
+-- --- 2026-07-30 (R1) : historique reversible / rollback des applications de tarif ---
+-- Le ledger llx_mmifp_price_application devient une pile reversible : une annulation
+-- y est un enregistrement de plus (entry_type=ROLLBACK) qui marque l'application
+-- annulee (status=REVERTED). Snapshot du PV pour restaurer achat ET vente a l'identique.
+
+ALTER TABLE llx_mmifp_price_application
+	ADD COLUMN entry_type varchar(12) DEFAULT 'APPLY' NOT NULL COMMENT 'R1 : APPLY|ROLLBACK';
+
+ALTER TABLE llx_mmifp_price_application
+	ADD COLUMN status varchar(12) DEFAULT 'APPLIED' NOT NULL COMMENT 'R1 : APPLIED|REVERTED (application annulee)';
+
+ALTER TABLE llx_mmifp_price_application
+	ADD COLUMN fk_reverts integer NULL COMMENT 'R1 : pour une ligne ROLLBACK, rowid de l''application annulee';
+
+ALTER TABLE llx_mmifp_price_application
+	ADD COLUMN fk_rollback_group integer NULL COMMENT 'R1 : regroupe les lignes d''un rollback de masse (1 run)';
+
+ALTER TABLE llx_mmifp_price_application
+	ADD COLUMN old_sell_ht decimal(15,5) NULL COMMENT 'R1 : PV de base avant l''application (snapshot)';
+
+ALTER TABLE llx_mmifp_price_application
+	ADD COLUMN new_sell_ht decimal(15,5) NULL COMMENT 'R1 : PV de base apres l''application';
+
+ALTER TABLE llx_mmifp_price_application
+	ADD COLUMN sell_changed tinyint(1) DEFAULT 0 NOT NULL COMMENT 'R1 : 1 si l''application a bouge un PV';
+
+ALTER TABLE llx_mmifp_price_application
+	ADD COLUMN sell_snapshot text NULL COMMENT 'R1 : JSON multi-niveaux {level:{old,new}} si multiprice, sinon NULL';
