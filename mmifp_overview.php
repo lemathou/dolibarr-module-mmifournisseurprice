@@ -29,6 +29,7 @@
 require_once 'main_load.inc.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
 require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_projector.class.php';
+require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_ingestor.class.php'; // registre + resolveSupplier
 
 $langs->loadLangs(array('main', 'companies', 'products'));
 
@@ -59,40 +60,43 @@ $titlebuttons = '<a class="button" href="'.$historyurl.'">Historique / Rollback<
 print load_fiche_titre('Tarifs Fournisseur — pilotage', $titlebuttons, 'object_product');
 
 // ---------------------------------------------------------------------------
-// Bloc 1 — Synthese par fournisseur (couverture du dernier lot)
+// Bloc 1 — Mon parc fournisseurs : configurés (registre) + ingérés, avec statut
 // ---------------------------------------------------------------------------
 print '<div class="fichecenter"><div class="fichehalfleft" style="width:100%;">';
 print '<table class="liste centpercent">';
 print '<tr class="liste_titre">';
-print '<th>Fournisseur</th><th class="right">Lots</th><th>Dernier tarif</th>';
+print '<th>Fournisseur</th><th>Statut</th><th class="right">Lots</th><th>Dernier tarif</th>';
 print '<th class="right" title="% à jour sur lignes projetables du dernier lot">À jour</th>';
 print '<th class="right">À jour</th><th class="right">Obsolète</th><th class="right">À projeter</th>';
 print '<th class="right">Non rappr.</th><th class="right">À arbitrer</th><th></th>';
 print '</tr>';
 
-$sql = "SELECT b.fk_soc, s.nom, COUNT(*) nb, MAX(b.datec) lastdate,
+// Lots ingérés, synthèse par fournisseur (fk_soc => infos du dernier lot).
+$ingested = array();
+$res = $db->query("SELECT b.fk_soc, s.nom, COUNT(*) nb, MAX(b.datec) lastdate,
 	CAST(SUBSTRING_INDEX(GROUP_CONCAT(b.rowid ORDER BY b.rowid DESC), ',', 1) AS UNSIGNED) last_batch
 	FROM ".$P."mmifp_crawl_batch b
 	LEFT JOIN ".$P."societe s ON s.rowid = b.fk_soc
-	GROUP BY b.fk_soc, s.nom
-	ORDER BY lastdate DESC";
-$res = $db->query($sql);
-$nsup = 0;
+	GROUP BY b.fk_soc, s.nom ORDER BY lastdate DESC");
 while ($res && ($o = $db->fetch_object($res))) {
-	$nsup++;
-	$cov = MMIFP_Projector::coverage($db, (int) $o->last_batch);
+	$ingested[(int) $o->fk_soc] = $o;
+}
+
+// Rendu d'une ligne "fournisseur ingéré" (couverture du dernier lot).
+$renderIngested = function ($nom, $fk_soc, $nb, $lastdate, $last_batch) use ($db, $journalurl, $hikeurl) {
+	$cov = MMIFP_Projector::coverage($db, (int) $last_batch);
 	$projectable = $cov['A_JOUR'] + $cov['OBSOLETE'] + $cov['A_PROJETER'];
 	$pct = $projectable > 0 ? round($cov['A_JOUR'] * 100 / $projectable, 1) : 0;
 	$pctcls = $pct >= 90 ? '#27ae60' : ($pct >= 50 ? '#e67e22' : '#c0392b');
-
-	$pipe = MMIFP_Projector::supplierPipeline($db, (int) $o->fk_soc);
+	$pipe = MMIFP_Projector::supplierPipeline($db, (int) $fk_soc);
 	$pipeBadge = $pipe['ready']
 		? ' <span class="badge badge-status4 badge-status" title="pipeline finalisé — prêt production">✅</span>'
 		: ' <span class="badge badge-status8 badge-status" title="pipeline non finalisé — projection sous confirmation">⚠</span>';
 	print '<tr class="oddeven">';
-	print '<td><strong>'.dol_escape_htmltag($o->nom ? $o->nom : ('#'.$o->fk_soc)).'</strong>'.$pipeBadge.'</td>';
-	print '<td class="right">'.((int) $o->nb).'</td>';
-	print '<td class="nowrap">'.dol_print_date($db->jdate($o->lastdate), 'day').' <span class="opacitymedium small">#'.((int) $o->last_batch).'</span></td>';
+	print '<td><strong>'.dol_escape_htmltag($nom ? $nom : ('#'.$fk_soc)).'</strong>'.$pipeBadge.'</td>';
+	print '<td><span class="badge badge-status4 badge-status">ingéré</span></td>';
+	print '<td class="right">'.((int) $nb).'</td>';
+	print '<td class="nowrap">'.dol_print_date($db->jdate($lastdate), 'day').' <span class="opacitymedium small">#'.((int) $last_batch).'</span></td>';
 	print '<td class="right"><strong style="color:'.$pctcls.';">'.$pct.' %</strong></td>';
 	print '<td class="right">'.($cov['A_JOUR'] ?: '<span class="opacitymedium">0</span>').'</td>';
 	print '<td class="right">'.($cov['OBSOLETE'] ? '<span style="color:#c0392b;">'.$cov['OBSOLETE'].'</span>' : '<span class="opacitymedium">0</span>').'</td>';
@@ -100,13 +104,60 @@ while ($res && ($o = $db->fetch_object($res))) {
 	print '<td class="right">'.($cov['NON_RAPPROCHE'] ?: '<span class="opacitymedium">0</span>').'</td>';
 	print '<td class="right">'.($cov['A_ARBITRER'] ? '<span style="color:#e67e22;">'.$cov['A_ARBITRER'].'</span>' : '<span class="opacitymedium">0</span>').'</td>';
 	print '<td class="right nowrap">';
-	print '<a class="button small" href="'.$journalurl.'?search_batch='.((int) $o->last_batch).'" title="Journal &amp; couverture">Journal</a> ';
-	print '<a class="button small" href="'.$hikeurl.'?socid='.((int) $o->fk_soc).'" title="Hausses">Hausses</a>';
-	print '</td>';
-	print '</tr>';
+	print '<a class="button small" href="'.$journalurl.'?search_batch='.((int) $last_batch).'" title="Journal &amp; couverture">Journal</a> ';
+	print '<a class="button small" href="'.$hikeurl.'?socid='.((int) $fk_soc).'" title="Hausses">Hausses</a>';
+	print '</td></tr>';
+};
+
+// Fournisseurs CONFIGURÉS (registre alimenté par le module d'ingestion), dédupliqués
+// par société résolue (sinon par code) : un même fournisseur peut avoir plusieurs
+// configs (APF + APFUPDATE, CF GROUP + AQX/SM).
+$configured = array();
+foreach (MMIFP_SupplierRegistry::codes() as $code) {
+	$cfg = MMIFP_SupplierRegistry::get($code);
+	if (!is_array($cfg)) {
+		continue;
+	}
+	$sup = MMIFP_Ingestor::resolveSupplier($db, $conf, $cfg, $code);
+	if ($sup) {
+		$key = 'soc'.$sup['fk_soc']; $nom = $sup['nom']; $fk = (int) $sup['fk_soc'];
+	} else {
+		$sc = !empty($cfg['supplier_code']) ? $cfg['supplier_code'] : $code;
+		$key = 'code'.$sc; $nom = $sc; $fk = 0;
+	}
+	if (!isset($configured[$key])) {
+		$configured[$key] = array('nom' => $nom, 'fk_soc' => $fk, 'codes' => array());
+	}
+	$configured[$key]['codes'][] = $code;
 }
-if (!$nsup) {
-	print '<tr><td colspan="10" class="opacitymedium center">Aucun fournisseur ingéré. Commencer par <a href="'.$uploadurl.'">importer un tarif</a>.</td></tr>';
+
+$nrows = 0;
+// 1) Les fournisseurs configurés (ingéré ou pas encore importé).
+foreach ($configured as $c) {
+	$nrows++;
+	$fk = (int) $c['fk_soc'];
+	if ($fk > 0 && isset($ingested[$fk])) {
+		$o = $ingested[$fk];
+		$renderIngested($o->nom ? $o->nom : $c['nom'], $fk, $o->nb, $o->lastdate, $o->last_batch);
+		unset($ingested[$fk]);
+	} else {
+		print '<tr class="oddeven">';
+		print '<td><strong>'.dol_escape_htmltag($c['nom']).'</strong> <span class="opacitymedium small">('.dol_escape_htmltag(implode(', ', $c['codes'])).')</span></td>';
+		print '<td><span class="badge badge-status1 badge-status" title="fournisseur configuré, aucun tarif importé">à importer</span></td>';
+		print '<td class="right"><span class="opacitymedium">0</span></td>';
+		print '<td class="opacitymedium">—</td>';
+		print '<td class="center opacitymedium" colspan="6">jamais importé</td>';
+		print '<td class="right nowrap"><a class="button small" href="'.$uploadurl.'">Importer</a></td>';
+		print '</tr>';
+	}
+}
+// 2) Les fournisseurs INGÉRÉS non couverts par une config (ex. CCEI, script dédié).
+foreach ($ingested as $fk => $o) {
+	$nrows++;
+	$renderIngested($o->nom, $fk, $o->nb, $o->lastdate, $o->last_batch);
+}
+if (!$nrows) {
+	print '<tr><td colspan="11" class="opacitymedium center">Aucun fournisseur configuré ni ingéré. Le module d\'ingestion (fournisseurs) est-il activé ? Sinon, <a href="'.$uploadurl.'">importer un tarif</a>.</td></tr>';
 }
 print '</table>';
 print '</div></div>';
