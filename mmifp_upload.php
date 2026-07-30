@@ -36,7 +36,7 @@ if (!defined('CSRFCHECK_WITH_TOKEN')) {
 require_once 'main_load.inc.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_supplier_config.class.php';
+require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_supplier_registry.class.php';
 require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_ingestor.class.php';
 require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_matcher.class.php';
 require_once DOL_DOCUMENT_ROOT.'/custom/mmifournisseurprice/class/mmifp_pricing.class.php';
@@ -67,7 +67,7 @@ if (is_dir($tempdir)) {
 	}
 }
 
-$codes = MMIFP_SupplierConfig::codes();
+$codes = MMIFP_SupplierRegistry::codes();
 $codeoptions = array();
 foreach ($codes as $c) {
 	$codeoptions[$c] = $c;
@@ -108,7 +108,7 @@ if ($action == 'ingest' && $canwrite) {
 	$source = GETPOST('source', 'alphanohtml');
 	$stored = GETPOST('stored', 'alphanohtml');
 
-	$cfg = MMIFP_SupplierConfig::get($code);
+	$cfg = MMIFP_SupplierRegistry::get($code);
 	$path = mmifp_safe_temp_path($tempdir, $stored);
 	if ($cfg === null || $path === null) {
 		setEventMessages('Import impossible : config ou fichier temporaire introuvable.', null, 'errors');
@@ -189,7 +189,7 @@ if ($action == 'preview' && $canwrite) {
 		$effDate = dol_print_date(dol_now(), '%Y-%m-%d');
 	}
 	$autoApply = GETPOST('auto_apply', 'int') ? 1 : 0;
-	$cfg = MMIFP_SupplierConfig::get($code);
+	$cfg = MMIFP_SupplierRegistry::get($code);
 
 	$err = '';
 	if ($cfg === null) {

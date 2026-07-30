@@ -20,14 +20,14 @@
  * \ingroup mmifournisseurprice
  * \brief   Parser XLSX generique pilote par config (RM1800).
  *
- * Couvre la famille "net par ligne" (ACWA, APF, POOLSTAR...) : une config par
- * fournisseur decrit la selection de feuille, le mapping des colonnes par
- * mots-cles, le report de sections et la categorie de remise. Le net est resolu
- * uniformement : colonne net si presente, sinon tarif x (1 - remise), sinon tarif.
- * Les cas multi-feuilles a remise plate (CCEI) ou catalogue+grille a joindre
- * (FLUIDRA) restent des parsers dedies.
+ * Couvre la famille "net par ligne" : une config par fournisseur decrit la
+ * selection de feuille, le mapping des colonnes par mots-cles, le report de
+ * sections et la categorie de remise. Le net est resolu uniformement : colonne
+ * net si presente, sinon tarif x (1 - remise), sinon tarif. Les formats qui
+ * sortent de cette famille (multi-feuilles a remise plate, catalogue+grille a
+ * joindre, PDF...) sont fournis par des parsers dedies via parser_class.
  *
- * @see MMIFP_SupplierConfig pour le format de config.
+ * @see MMIFP_SupplierRegistry pour le format de config.
  */
 
 require_once dirname(__FILE__).'/mmifp_supplier_parser.class.php';
@@ -37,7 +37,7 @@ class MMIFP_GenericXlsxParser implements MMIFP_SupplierParser
 {
 	const PARSER_VERSION = '1.0';
 
-	/** @var array Config fournisseur (voir MMIFP_SupplierConfig). */
+	/** @var array Config fournisseur (voir MMIFP_SupplierRegistry). */
 	private $cfg;
 
 	/**
@@ -191,7 +191,7 @@ class MMIFP_GenericXlsxParser implements MMIFP_SupplierParser
 		for ($r = $map['row'] + 1; $r <= $lastRow; $r++) {
 			$ref = isset($cols['ref']) ? $this->cellAt($ws, $cols['ref'], $r) : '';
 
-			// Report des champs qui se propagent (ex. famille remise POOLSTAR).
+			// Report des champs qui se propagent vers le bas (ex. famille de remise dune section).
 			foreach ($carryFields as $cf) {
 				if (isset($cols[$cf])) {
 					$v = $this->cellAt($ws, $cols[$cf], $r);

@@ -21,7 +21,7 @@
  * \ingroup mmifournisseurprice
  * \brief   Ingestion generique (config-driven) d'un tarif "net par ligne" (RM1800).
  *
- * Pilote par MMIFP_SupplierConfig : un seul script pour tous les fournisseurs de
+ * Pilote par MMIFP_SupplierRegistry : un seul script pour tous les fournisseurs de
  * la famille net-par-ligne (ACWA, APF, POOLSTAR...). Peuple le staging ET
  * llx_mmifp_negotiated_price (le net devient prix negocie canonique), si bien que
  * mmifp_apply_pricing resout tout en NEGOTIATED.
@@ -34,14 +34,14 @@
 $script_file = basename(__FILE__);
 
 require_once __DIR__.'/../master_load.inc.php';
-require_once __DIR__.'/../class/mmifp_supplier_config.class.php';
+require_once __DIR__.'/../class/mmifp_supplier_registry.class.php';
 require_once __DIR__.'/../class/mmifp_ingestor.class.php';
 
 @ini_set('memory_limit', '4096M');
 
 if (empty($argv[1]) || empty($argv[2])) {
 	print "Usage: php ".$script_file." <CODE> <chemin_local.xlsx> [date_application AAAA-MM-JJ] [chemin_source_logique]\n";
-	print "Codes disponibles : ".implode(', ', MMIFP_SupplierConfig::codes())."\n";
+	print "Codes disponibles : ".implode(', ', MMIFP_SupplierRegistry::codes())."\n";
 	exit(1);
 }
 $code = strtoupper($argv[1]);
@@ -52,9 +52,9 @@ if (preg_match('/^\d{4}$/', $effDate)) {
 }
 $sourcePath = !empty($argv[4]) ? $argv[4] : basename($localPath);
 
-$cfg = MMIFP_SupplierConfig::get($code);
+$cfg = MMIFP_SupplierRegistry::get($code);
 if ($cfg === null) {
-	print "Aucune config pour '".$code."'. Disponibles : ".implode(', ', MMIFP_SupplierConfig::codes())."\n";
+	print "Aucune config pour '".$code."'. Disponibles : ".implode(', ', MMIFP_SupplierRegistry::codes())."\n";
 	exit(1);
 }
 if (!is_readable($localPath)) {

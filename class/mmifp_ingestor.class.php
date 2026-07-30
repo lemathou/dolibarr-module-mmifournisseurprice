@@ -31,7 +31,7 @@
  */
 
 require_once dirname(__FILE__).'/mmifp_generic_xlsx_parser.class.php';
-require_once dirname(__FILE__).'/mmifp_supplier_config.class.php';
+require_once dirname(__FILE__).'/mmifp_supplier_registry.class.php';
 
 class MMIFP_Ingestor
 {
@@ -39,16 +39,25 @@ class MMIFP_Ingestor
 	 * Instancie le parser pour une config : classe dediee declaree (parser_class)
 	 * sinon parser XLSX generique.
 	 *
-	 * @param  array $cfg Config fournisseur (MMIFP_SupplierConfig)
+	 * DEC1 : la classe dediee peut vivre dans un module tiers (ex. module Pisceen). Le
+	 * module d'alimentation charge normalement ses parsers au moment de l'enregistrement
+	 * (hook), donc la classe existe deja ici. En repli, parser_file peut etre un chemin
+	 * ABSOLU (module tiers) ou relatif au module generique (legacy).
+	 *
+	 * @param  array $cfg Config fournisseur (cf. MMIFP_SupplierRegistry)
 	 * @return MMIFP_SupplierParser
 	 */
 	public static function buildParser(array $cfg)
 	{
 		if (!empty($cfg['parser_class'])) {
-			if (!empty($cfg['parser_file'])) {
-				require_once dirname(__FILE__).'/'.$cfg['parser_file'];
-			}
 			$parserClass = $cfg['parser_class'];
+			if (!class_exists($parserClass) && !empty($cfg['parser_file'])) {
+				$pf = $cfg['parser_file'];
+				$path = (strpos($pf, '/') === 0) ? $pf : dirname(__FILE__).'/'.$pf;
+				if (is_readable($path)) {
+					require_once $path;
+				}
+			}
 			return new $parserClass($cfg);
 		}
 		return new MMIFP_GenericXlsxParser($cfg);

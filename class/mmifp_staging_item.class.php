@@ -27,7 +27,7 @@
  */
 class MMIFP_StagingItem
 {
-	/** @var string Code interne du fournisseur (FCF, FIF, ASCOMAT...) */
+	/** @var string Code interne du fournisseur */
 	public $supplier_code;
 	/** @var string|null Reference catalogue fournisseur */
 	public $ref_fourn;

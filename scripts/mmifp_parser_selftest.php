@@ -33,7 +33,7 @@ $script_file = basename(__FILE__);
 
 require_once __DIR__.'/../master_load.inc.php';
 require_once __DIR__.'/../class/mmifp_generic_xlsx_parser.class.php';
-require_once __DIR__.'/../class/mmifp_supplier_config.class.php';
+require_once __DIR__.'/../class/mmifp_supplier_registry.class.php';
 
 @ini_set('memory_limit', '4096M');
 
@@ -53,7 +53,7 @@ if (!class_exists($bespokeClass)) {
 	print "Classe bespoke introuvable : ".$bespokeClass."\n";
 	exit(1);
 }
-$cfg = MMIFP_SupplierConfig::get($code);
+$cfg = MMIFP_SupplierRegistry::get($code);
 if ($cfg === null) {
 	print "Config absente pour ".$code."\n";
 	exit(1);
