@@ -29,7 +29,7 @@ MMIFournisseurPriceSetup = MMIFournisseurPrice setup
 MMIFournisseurPriceSetupPage = MMIFournisseurPrice setup page
 MMIFOURNISSEURPRICE_AUTOCALCULATE_INFO = Gestion automatique de prix de revient
 MMIFOURNISSEURPRICE_AUTOCALCULATE = Calcul automatique de prix de revient (lorsqu'on modifie le prix du fournisseur)
-MMIFOURNISSEURPRICE_AUTOCALCULATE_ORDERS = Calcul automatique des frais d'acheminement fournisseur basé sur l'historique de commande, utilisé dans le calcul dans le calcul du prix de reviens lorsqu'un prix manuel n'est pas renseigné
+MMIFOURNISSEURPRICE_AUTOCALCULATE_ORDERS = Calcul automatique des frais d'acheminement fournisseur basé sur l'historique de commande, utilisé dans le calcul du prix de revient lorsqu'un prix manuel n'est pas renseigné
 MMIFOURNISSEURPRICE_FK_PRODUCT_SHIPPING = Produit servant au Transport
 MMIFOURNISSEURPRICE_FK_PRODUCT_SHIPPINGTooltip = Produit/Service utilisé pour le transport qui sera recherché dans les commandes fournisseur
 MMIFOURNISSEURPRICE_DELAI = Délai maxi commandes fournisseur
@@ -53,21 +53,10 @@ MMIFournisseurPriceAboutPage = MMIFournisseurPrice about page
 #
 # Job Cron
 #
-MMIFournPriceCronUpdateCostPricePropal=Mise à jour des prix de reviens sur les ligne de devis
-MMIFournPriceCronCostPricePropalStartJob=Démarrage du processus de mise à jour des prix de reviens
-MMIFournPriceCronCostPricePropalEndJob=Fin du processus de mise à jour des prix de reviens
+MMIFournPriceCronUpdateCostPricePropal=Mise à jour des prix de revient sur les lignes de devis
+MMIFournPriceCronCostPricePropalStartJob=Démarrage du processus de mise à jour des prix de revient
+MMIFournPriceCronCostPricePropalEndJob=Fin du processus de mise à jour des prix de revient
 MMIFournPriceCronCostPriceUpdate=%d lignes mise à jour
-
-#
-# Sample page
-#
-MyPageName = My page name
-
-#
-# Sample widget
-#
-MyWidget = My widget
-MyWidgetDescription = My widget description
 
 #
 # Extrafields
@@ -88,3 +77,7 @@ ExtrafieldToolTip_product_supplier_calculated_shipping_price = Frais d'acheminem
 
 Extrafield_dt_deb_ope_fourn = Date de debut d'ope commercial fournisseur
 Extrafield_dt_fin_ope_fourn = Date de fin d'ope commercial fournisseur
+
+# RM1800 - rapprochement des tarifs importes
+MMIFP_MATCHING_INFO = Rapprochement des tarifs fournisseurs importés
+MMIFP_MATCH_SUPPLIER_REF_CROSS_SOC = <span style="color:#a00;">⚠ DÉCONSEILLÉ</span> — Rapprocher sur la référence seule, <b>sans contrôle du fournisseur</b>.<br><span class="opacitymedium small">Ne peut trouver, par construction, que des produits qui <b>ne sont pas</b> sourcés chez le fournisseur du tarif : les autres sont déjà pris par les stratégies fiables. Deux fournisseurs employant la même référence pour des articles différents, cela produit des faux rapprochements (constaté : une pompe à chaleur créditée du prix d''un tube de colle, par la référence MS125). Si vous l''activez, les lignes obtenues sont signalées pour relecture et la projection leur interdit de créer une ligne tarif.</span>

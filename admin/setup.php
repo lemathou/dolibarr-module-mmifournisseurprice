@@ -38,6 +38,9 @@ $arrayofparameters = array(
 	'MMIFOURNISSEURPRICE_VALIDITY_DATE_EMAIL_ALERT_TO'=>array('type'=>'string','enabled'=>1),
 	'MMIFOURNISSEURPRICE_FRANCO_INFO'=>array('type'=>'separator','enabled'=>1),
 	'MMIFOURNISSEURPRICE_FRANCO'=>array('type'=>'yesno','enabled'=>1),
+	// RM1800 - rapprochement des tarifs importes.
+	'MMIFP_MATCHING_INFO'=>array('type'=>'separator','enabled'=>1),
+	'MMIFP_MATCH_SUPPLIER_REF_CROSS_SOC'=>array('type'=>'yesno','enabled'=>1),
 );
 
 require_once('../../mmicommon/admin/mmisetup_1.inc.php');

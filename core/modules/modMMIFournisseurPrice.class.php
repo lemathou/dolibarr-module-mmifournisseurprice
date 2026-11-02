@@ -45,7 +45,7 @@ class modMMIFournisseurPrice extends DolibarrModules
 
 		// Id for module (must be unique).
 		// Use here a free id (See in Home -> System information -> Dolibarr for list of used modules id).
-		$this->numero = 437808; // TODO Go on page https://wiki.dolibarr.org/index.php/List_of_modules_id to reserve an id number for your module
+		$this->numero = 437808; // id reserve pour ce module (RM1800)
 
 		// Key text used to identify module (for permissions, menus, etc...)
 		$this->rights_class = 'mmifournisseurprice';
@@ -201,31 +201,8 @@ class modMMIFournisseurPrice extends DolibarrModules
 		// 'thirdparty'       to add a tab in third party view
 		// 'user'             to add a tab in user view
 
-		// Dictionaries
+		// Dictionaries : ce module n'en declare aucun.
 		$this->dictionaries = array();
-		/* Example:
-		$this->dictionaries=array(
-			'langs'=>'mmifournisseurprice@mmifournisseurprice',
-			// List of tables we want to see into dictonnary editor
-			'tabname'=>array(MAIN_DB_PREFIX."table1", MAIN_DB_PREFIX."table2", MAIN_DB_PREFIX."table3"),
-			// Label of tables
-			'tablib'=>array("Table1", "Table2", "Table3"),
-			// Request to select fields
-			'tabsql'=>array('SELECT f.rowid as rowid, f.code, f.label, f.active FROM '.MAIN_DB_PREFIX.'table1 as f', 'SELECT f.rowid as rowid, f.code, f.label, f.active FROM '.MAIN_DB_PREFIX.'table2 as f', 'SELECT f.rowid as rowid, f.code, f.label, f.active FROM '.MAIN_DB_PREFIX.'table3 as f'),
-			// Sort order
-			'tabsqlsort'=>array("label ASC", "label ASC", "label ASC"),
-			// List of fields (result of select to show dictionary)
-			'tabfield'=>array("code,label", "code,label", "code,label"),
-			// List of fields (list of fields to edit a record)
-			'tabfieldvalue'=>array("code,label", "code,label", "code,label"),
-			// List of fields (list of fields for insert)
-			'tabfieldinsert'=>array("code,label", "code,label", "code,label"),
-			// Name of columns with primary key (try to always name it 'rowid')
-			'tabrowid'=>array("rowid", "rowid", "rowid"),
-			// Condition to show each dictionary
-			'tabcond'=>array($conf->mmifournisseurprice->enabled, $conf->mmifournisseurprice->enabled, $conf->mmifournisseurprice->enabled)
-		);
-		*/
 
 		// Boxes/Widgets
 		// Add here list of php file(s) stored in mmifournisseurprice/core/boxes that contains a class to show a widget.
@@ -256,6 +233,21 @@ class modMMIFournisseurPrice extends DolibarrModules
 				'test' => '$conf->mmifournisseurprice->enabled',
 				'priority' => 50,
 			),
+			// RM1800 : projection automatique des grilles cochees "auto" a leur date d'effet.
+			1 => array(
+				'label' => 'Tarifs fournisseur : projection auto des grilles programmées',
+				'jobtype' => 'method',
+				'class' => '/mmifournisseurprice/class/mmifournisseurpriceutils.class.php',
+				'objectname' => 'MMIFournisseurPriceUtils',
+				'method' => 'applyScheduledGrids',
+				'parameters' => '',
+				'comment' => 'Applique les grilles fournisseur a date d\'effet atteinte (opt-in)',
+				'frequency' => 1,
+				'unitfrequency' => 86400,
+				'status' => 1,
+				'test' => '$conf->mmifournisseurprice->enabled',
+				'priority' => 55,
+			),
 		);
 		// Example: $this->cronjobs=array(
 		//    0=>array('label'=>'My label', 'jobtype'=>'method', 'class'=>'/dir/class/file.class.php', 'objectname'=>'MyClass', 'method'=>'myMethod', 'parameters'=>'param1, param2', 'comment'=>'Comment', 'frequency'=>2, 'unitfrequency'=>3600, 'status'=>0, 'test'=>'$conf->mmifournisseurprice->enabled', 'priority'=>50),
@@ -265,6 +257,19 @@ class modMMIFournisseurPrice extends DolibarrModules
 		// Permissions provided by this module
 		$this->rights = array();
 		$r = 0;
+
+		// Pipeline d'ingestion tarifs fournisseurs (RM1800)
+		$this->rights[$r][0] = $this->numero.sprintf("%02d", $r + 1); // 43780801
+		$this->rights[$r][1] = "Consulter l'ingestion des tarifs fournisseurs (staging, matching)";
+		$this->rights[$r][4] = 'ingest';
+		$this->rights[$r][5] = 'read';
+		$r++;
+		$this->rights[$r][0] = $this->numero.sprintf("%02d", $r + 1); // 43780802
+		$this->rights[$r][1] = "Gerer l'ingestion (matching, creation produit, projection tarif)";
+		$this->rights[$r][4] = 'ingest';
+		$this->rights[$r][5] = 'write';
+		$r++;
+
 		// Add here entries to declare new permissions
 		/* BEGIN MODULEBUILDER PERMISSIONS */
 		/*
@@ -289,70 +294,153 @@ class modMMIFournisseurPrice extends DolibarrModules
 		// Main menu entries to add
 		$this->menu = array();
 		$r = 0;
-		// Add here entries to declare new menus
-		/* BEGIN MODULEBUILDER TOPMENU
+
+		// Pipeline d'ingestion tarifs fournisseurs (RM1800) : entree sous Produit.
+		// L'accueil est la page de pilotage (overview) ; le staging est une sous-entree.
 		$this->menu[$r++] = array(
-			'fk_menu'=>'', // '' if this is a top menu. For left menu, use 'fk_mainmenu=xxx' or 'fk_mainmenu=xxx,fk_leftmenu=yyy' where xxx is mainmenucode and yyy is a leftmenucode
-			'type'=>'top', // This is a Top menu entry
-			'titre'=>'ModuleMMIFournisseurPriceName',
-			'prefix' => img_picto('', $this->picto, 'class="paddingright pictofixedwidth valignmiddle"'),
-			'mainmenu'=>'mmifournisseurprice',
-			'leftmenu'=>'',
-			'url'=>'/mmifournisseurprice/mmifournisseurpriceindex.php',
-			'langs'=>'mmifournisseurprice@mmifournisseurprice', // Lang file to use (without .lang) by module. File must be in langs/code_CODE/ directory.
-			'position'=>1000 + $r,
-			'enabled'=>'$conf->mmifournisseurprice->enabled', // Define condition to show or hide menu entry. Use '$conf->mmifournisseurprice->enabled' if entry must be visible if module is enabled.
-			'perms'=>'1', // Use 'perms'=>'$user->rights->mmifournisseurprice->myobject->read' if you want your menu with a permission rules
-			'target'=>'',
-			'user'=>2, // 0=Menu for internal users, 1=external users, 2=both
+			'fk_menu'  => 'fk_mainmenu=products',
+			'type'     => 'left',
+			'titre'    => 'Tarifs Fournisseur',
+			'mainmenu' => 'products',
+			'leftmenu' => 'mmifp_supplier_tariffs',
+			'url'      => '/custom/mmifournisseurprice/mmifp_overview.php',
+			'langs'    => 'mmifournisseurprice@mmifournisseurprice',
+			'position' => 1000 + $r,
+			'enabled'  => '$conf->mmifournisseurprice->enabled',
+			'perms'    => '$user->rights->mmifournisseurprice->ingest->read',
+			'target'   => '',
+			'user'     => 2,
 		);
-		*/
-		/* END MODULEBUILDER TOPMENU */
-		/* BEGIN MODULEBUILDER LEFTMENU MYOBJECT
-		$this->menu[$r++]=array(
-			'fk_menu'=>'fk_mainmenu=mmifournisseurprice',      // '' if this is a top menu. For left menu, use 'fk_mainmenu=xxx' or 'fk_mainmenu=xxx,fk_leftmenu=yyy' where xxx is mainmenucode and yyy is a leftmenucode
-			'type'=>'left',                          // This is a Top menu entry
-			'titre'=>'MyObject',
-			'prefix' => img_picto('', $this->picto, 'class="paddingright pictofixedwidth valignmiddle"'),
-			'mainmenu'=>'mmifournisseurprice',
-			'leftmenu'=>'myobject',
-			'url'=>'/mmifournisseurprice/mmifournisseurpriceindex.php',
-			'langs'=>'mmifournisseurprice@mmifournisseurprice',	        // Lang file to use (without .lang) by module. File must be in langs/code_CODE/ directory.
-			'position'=>1000+$r,
-			'enabled'=>'$conf->mmifournisseurprice->enabled',  // Define condition to show or hide menu entry. Use '$conf->mmifournisseurprice->enabled' if entry must be visible if module is enabled.
-			'perms'=>'$user->rights->mmifournisseurprice->myobject->read',			                // Use 'perms'=>'$user->rights->mmifournisseurprice->level1->level2' if you want your menu with a permission rules
-			'target'=>'',
-			'user'=>2,				                // 0=Menu for internal users, 1=external users, 2=both
+
+		// Sous-entree : ingestion fournisseurs (lignes en staging)
+		$this->menu[$r++] = array(
+			'fk_menu'  => 'fk_mainmenu=products,fk_leftmenu=mmifp_supplier_tariffs',
+			'type'     => 'left',
+			'titre'    => 'Ingestion fournisseurs',
+			'mainmenu' => 'products',
+			'leftmenu' => 'mmifp_ingestion',
+			'url'      => '/custom/mmifournisseurprice/mmifp_staging.php',
+			'langs'    => 'mmifournisseurprice@mmifournisseurprice',
+			'position' => 1000 + $r,
+			'enabled'  => '$conf->mmifournisseurprice->enabled',
+			'perms'    => '$user->rights->mmifournisseurprice->ingest->read',
+			'target'   => '',
+			'user'     => 2,
 		);
-		$this->menu[$r++]=array(
-			'fk_menu'=>'fk_mainmenu=mmifournisseurprice,fk_leftmenu=myobject',	    // '' if this is a top menu. For left menu, use 'fk_mainmenu=xxx' or 'fk_mainmenu=xxx,fk_leftmenu=yyy' where xxx is mainmenucode and yyy is a leftmenucode
-			'type'=>'left',			                // This is a Left menu entry
-			'titre'=>'List_MyObject',
-			'mainmenu'=>'mmifournisseurprice',
-			'leftmenu'=>'mmifournisseurprice_myobject_list',
-			'url'=>'/mmifournisseurprice/myobject_list.php',
-			'langs'=>'mmifournisseurprice@mmifournisseurprice',	        // Lang file to use (without .lang) by module. File must be in langs/code_CODE/ directory.
-			'position'=>1000+$r,
-			'enabled'=>'$conf->mmifournisseurprice->enabled',  // Define condition to show or hide menu entry. Use '$conf->mmifournisseurprice->enabled' if entry must be visible if module is enabled. Use '$leftmenu==\'system\'' to show if leftmenu system is selected.
-			'perms'=>'$user->rights->mmifournisseurprice->myobject->read',			                // Use 'perms'=>'$user->rights->mmifournisseurprice->level1->level2' if you want your menu with a permission rules
-			'target'=>'',
-			'user'=>2,				                // 0=Menu for internal users, 1=external users, 2=both
+
+		// Sous-entree : import guide d'un nouveau tarif (apercu puis validation)
+		$this->menu[$r++] = array(
+			'fk_menu'  => 'fk_mainmenu=products,fk_leftmenu=mmifp_supplier_tariffs',
+			'type'     => 'left',
+			'titre'    => 'Importer un tarif',
+			'mainmenu' => 'products',
+			'leftmenu' => 'mmifp_upload',
+			'url'      => '/custom/mmifournisseurprice/mmifp_upload.php',
+			'langs'    => 'mmifournisseurprice@mmifournisseurprice',
+			'position' => 1000 + $r,
+			'enabled'  => '$conf->mmifournisseurprice->enabled',
+			'perms'    => '$user->rights->mmifournisseurprice->ingest->write',
+			'target'   => '',
+			'user'     => 2,
 		);
-		$this->menu[$r++]=array(
-			'fk_menu'=>'fk_mainmenu=mmifournisseurprice,fk_leftmenu=myobject',	    // '' if this is a top menu. For left menu, use 'fk_mainmenu=xxx' or 'fk_mainmenu=xxx,fk_leftmenu=yyy' where xxx is mainmenucode and yyy is a leftmenucode
-			'type'=>'left',			                // This is a Left menu entry
-			'titre'=>'New_MyObject',
-			'mainmenu'=>'mmifournisseurprice',
-			'leftmenu'=>'mmifournisseurprice_myobject_new',
-			'url'=>'/mmifournisseurprice/myobject_card.php?action=create',
-			'langs'=>'mmifournisseurprice@mmifournisseurprice',	        // Lang file to use (without .lang) by module. File must be in langs/code_CODE/ directory.
-			'position'=>1000+$r,
-			'enabled'=>'$conf->mmifournisseurprice->enabled',  // Define condition to show or hide menu entry. Use '$conf->mmifournisseurprice->enabled' if entry must be visible if module is enabled. Use '$leftmenu==\'system\'' to show if leftmenu system is selected.
-			'perms'=>'$user->rights->mmifournisseurprice->myobject->write',			                // Use 'perms'=>'$user->rights->mmifournisseurprice->level1->level2' if you want your menu with a permission rules
-			'target'=>'',
-			'user'=>2,				                // 0=Menu for internal users, 1=external users, 2=both
+
+		// Sous-entree : administration des familles & remises
+		$this->menu[$r++] = array(
+			'fk_menu'  => 'fk_mainmenu=products,fk_leftmenu=mmifp_supplier_tariffs',
+			'type'     => 'left',
+			'titre'    => 'Familles &amp; remises',
+			'mainmenu' => 'products',
+			'leftmenu' => 'mmifp_familles',
+			'url'      => '/custom/mmifournisseurprice/mmifp_famille_admin.php',
+			'langs'    => 'mmifournisseurprice@mmifournisseurprice',
+			'position' => 1000 + $r,
+			'enabled'  => '$conf->mmifournisseurprice->enabled',
+			'perms'    => '$user->rights->mmifournisseurprice->ingest->read',
+			'target'   => '',
+			'user'     => 2,
 		);
-		END MODULEBUILDER LEFTMENU MYOBJECT */
+
+		// Sous-entree : administration des hausses tarifaires
+		$this->menu[$r++] = array(
+			'fk_menu'  => 'fk_mainmenu=products,fk_leftmenu=mmifp_supplier_tariffs',
+			'type'     => 'left',
+			'titre'    => 'Hausses tarifaires',
+			'mainmenu' => 'products',
+			'leftmenu' => 'mmifp_hausses',
+			'url'      => '/custom/mmifournisseurprice/mmifp_hike_admin.php',
+			'langs'    => 'mmifournisseurprice@mmifournisseurprice',
+			'position' => 1000 + $r,
+			'enabled'  => '$conf->mmifournisseurprice->enabled',
+			'perms'    => '$user->rights->mmifournisseurprice->ingest->read',
+			'target'   => '',
+			'user'     => 2,
+		);
+
+		// Sous-entree : journal des prix + couverture des baremes
+		$this->menu[$r++] = array(
+			'fk_menu'  => 'fk_mainmenu=products,fk_leftmenu=mmifp_supplier_tariffs',
+			'type'     => 'left',
+			'titre'    => 'Journal des prix',
+			'mainmenu' => 'products',
+			'leftmenu' => 'mmifp_journal',
+			'url'      => '/custom/mmifournisseurprice/mmifp_price_journal.php',
+			'langs'    => 'mmifournisseurprice@mmifournisseurprice',
+			'position' => 1000 + $r,
+			'enabled'  => '$conf->mmifournisseurprice->enabled',
+			'perms'    => '$user->rights->mmifournisseurprice->ingest->read',
+			'target'   => '',
+			'user'     => 2,
+		);
+
+		// Sous-entree : historique & rollback des applications de tarif (R1)
+		$this->menu[$r++] = array(
+			'fk_menu'  => 'fk_mainmenu=products,fk_leftmenu=mmifp_supplier_tariffs',
+			'type'     => 'left',
+			'titre'    => 'Historique / Rollback',
+			'mainmenu' => 'products',
+			'leftmenu' => 'mmifp_history',
+			'url'      => '/custom/mmifournisseurprice/mmifp_price_history.php',
+			'langs'    => 'mmifournisseurprice@mmifournisseurprice',
+			'position' => 1000 + $r,
+			'enabled'  => '$conf->mmifournisseurprice->enabled',
+			'perms'    => '$user->rights->mmifournisseurprice->ingest->read',
+			'target'   => '',
+			'user'     => 2,
+		);
+
+		// Sous-entree : regles de marge (coef de vente)
+		$this->menu[$r++] = array(
+			'fk_menu'  => 'fk_mainmenu=products,fk_leftmenu=mmifp_supplier_tariffs',
+			'type'     => 'left',
+			'titre'    => 'Marges (vente)',
+			'mainmenu' => 'products',
+			'leftmenu' => 'mmifp_marges',
+			'url'      => '/custom/mmifournisseurprice/mmifp_margin_admin.php',
+			'langs'    => 'mmifournisseurprice@mmifournisseurprice',
+			'position' => 1000 + $r,
+			'enabled'  => '$conf->mmifournisseurprice->enabled',
+			'perms'    => '$user->rights->mmifournisseurprice->ingest->read',
+			'target'   => '',
+			'user'     => 2,
+		);
+
+		// Sous-entree : apercu prix de vente suggeres
+		$this->menu[$r++] = array(
+			'fk_menu'  => 'fk_mainmenu=products,fk_leftmenu=mmifp_supplier_tariffs',
+			'type'     => 'left',
+			'titre'    => 'Prix de vente (aperçu)',
+			'mainmenu' => 'products',
+			'leftmenu' => 'mmifp_sell_preview',
+			'url'      => '/custom/mmifournisseurprice/mmifp_sell_preview.php',
+			'langs'    => 'mmifournisseurprice@mmifournisseurprice',
+			'position' => 1000 + $r,
+			'enabled'  => '$conf->mmifournisseurprice->enabled',
+			'perms'    => '$user->rights->mmifournisseurprice->ingest->read',
+			'target'   => '',
+			'user'     => 2,
+		);
+
+		// Add here entries to declare new menus
 		// Exports profiles provided by this module
 		$r = 1;
 		/* BEGIN MODULEBUILDER EXPORT MYOBJECT */

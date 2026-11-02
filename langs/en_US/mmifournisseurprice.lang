@@ -41,13 +41,6 @@ About = About
 MMIFournisseurPriceAbout = About MMIFournisseurPrice
 MMIFournisseurPriceAboutPage = MMIFournisseurPrice about page
 
-#
-# Sample page
-#
-MyPageName = My page name
-
-#
-# Sample widget
-#
-MyWidget = My widget
-MyWidgetDescription = My widget description
+# RM1800 - imported tariff matching
+MMIFP_MATCHING_INFO = Imported supplier tariff matching
+MMIFP_MATCH_SUPPLIER_REF_CROSS_SOC = <span style="color:#a00;">⚠ NOT RECOMMENDED</span> — Match on the reference alone, <b>without checking the supplier</b>.<br><span class="opacitymedium small">By construction this can only find products that are <b>not</b> sourced from the tariff''s supplier, since the reliable strategies already caught the others. When two suppliers reuse the same reference for different items, it produces false matches. Matched lines are flagged for review and projection is not allowed to create a price line for them.</span>
