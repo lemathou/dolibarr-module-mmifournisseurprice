@@ -30,7 +30,7 @@ CREATE TABLE llx_mmifp_supplier_famille(
 	label_famille   varchar(128) NULL COMMENT 'libelle famille (ex: RACCORDS)',
 	gamme_code      varchar(16) NULL COMMENT 'code gamme commerciale (ex: C)',
 	gamme_label     varchar(128) NULL COMMENT 'libelle gamme (ex: Construction)',
-	remise          decimal(7,4) NULL COMMENT 'taux de remise base 0-1 ; NULL = a arbitrer',
+	remise          decimal(7,4) NULL COMMENT 'taux de remise base 0-1, NULL = a arbitrer',
 	fk_categorie    integer NULL COMMENT 'pont optionnel vers categorie produit Dolibarr',
 	source_file     varchar(255) NULL COMMENT 'document source du bareme',
 	note            varchar(255) NULL
