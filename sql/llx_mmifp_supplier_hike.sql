@@ -27,7 +27,7 @@ CREATE TABLE llx_mmifp_supplier_hike(
 	supplier_code   varchar(16) NULL COMMENT 'code court fournisseur (ex: FCF)',
 	effective_date  date NOT NULL COMMENT 'date d''application de la hausse',
 	scope_type      varchar(12) NOT NULL COMMENT 'DEFAULT|GAMME|FAMILLE',
-	scope_value     varchar(32) NOT NULL DEFAULT '' COMMENT 'code gamme/famille ; vide si DEFAULT',
+	scope_value     varchar(32) NOT NULL DEFAULT '' COMMENT 'code gamme/famille, vide si DEFAULT',
 	hike_pct        decimal(7,4) NOT NULL COMMENT 'taux de hausse en pourcent (ex: 3.5, 15, 0)',
 	label           varchar(128) NULL COMMENT 'libelle source (ex: Electrolyseurs)',
 	source_file     varchar(255) NULL COMMENT 'document source de la hausse',
