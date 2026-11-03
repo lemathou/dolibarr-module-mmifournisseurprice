@@ -61,6 +61,15 @@ Certains sont conditionnés par les constantes `MMIFOURNISSEURPRICE_VALIDITY_DAT
 - La `validity_date` est au niveau **société** (1 date/fournisseur) — insuffisant pour les fournisseurs à entités/grilles multiples.
 - Code historique (2022-2025) en cours de normalisation et de mise en compatibilité **Dolibarr v19 → v22** (branche `1653-dolibarr-19-to-22-clean-migration`).
 
+## Prérequis cœur (fork MMI)
+
+Ce module consomme des hooks ajoutés par le fork `19.0-mmi` :
+
+- `ObjectExtraFields` (`product/fournisseurs.php`)
+
+Sur un cœur Dolibarr upstream non patché, ces hooks ne sont pas appelés. Référence : `.mmi-pm/docs/migration/prerequis-coeur-modules.md` et `.mmi-pm/docs/migration/coeur-19.0-mmi.md`.
+
+
 ## Licence
 
 Code : GPL v3 (voir `COPYING`). Documentation : GFDL.
